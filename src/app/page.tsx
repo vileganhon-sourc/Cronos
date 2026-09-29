@@ -279,9 +279,6 @@ export default function Home() {
     <main className="min-h-screen bg-background pb-16">
       {/* Top Navbar */}
       <Navbar
-        cycles={cycles}
-        activeCycle={activeCycle}
-        onSelectCycle={(c) => setActiveCycle(c)}
         soundEnabled={soundEnabled}
         onToggleSound={() => setSoundEnabled(!soundEnabled)}
         onOpenQuestionsModal={() => setIsQuestionsModalOpen(true)}
@@ -303,6 +300,7 @@ export default function Home() {
         {/* ELEMENTO 2: Fila do Ciclo Ativo */}
         <section aria-label="Ciclo Ativo">
           <ActiveCycleQueue
+            cycleName={activeCycle ? `Ciclo #${activeCycle.cycle_number}: ${activeCycle.name}` : undefined}
             subjects={subjects}
             currentPointerId={currentPointerId}
             onSelectSubject={(subject) => setCurrentPointerId(subject.id)}

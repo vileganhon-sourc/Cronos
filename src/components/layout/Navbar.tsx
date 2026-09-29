@@ -1,22 +1,16 @@
 'use client';
 
 import React from 'react';
-import { Clock, Volume2, VolumeX, PlusCircle, ChevronDown } from 'lucide-react';
-import { StudyCycle } from '@/types/database';
+import { Clock, Volume2, VolumeX, PlusCircle } from 'lucide-react';
+
 
 interface NavbarProps {
-  cycles: StudyCycle[];
-  activeCycle: StudyCycle | null;
-  onSelectCycle: (cycle: StudyCycle) => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
   onOpenQuestionsModal: () => void;
 }
 
 export function Navbar({
-  cycles,
-  activeCycle,
-  onSelectCycle,
   soundEnabled,
   onToggleSound,
   onOpenQuestionsModal,
@@ -33,19 +27,7 @@ export function Navbar({
             <span className="text-xl font-bold tracking-tight text-white">Cronos</span>
           </div>
 
-          {/* Seletor de Ciclos */}
-          {cycles.length > 0 && (
-            <div className="relative group ml-1">
-              <div className="flex items-center gap-1.5 rounded-lg border border-border bg-background-elevated/70 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-border-hover cursor-pointer">
-                <span>
-                  {activeCycle
-                    ? `Ciclo #${activeCycle.cycle_number}: ${activeCycle.name}`
-                    : 'Selecionar Ciclo'}
-                </span>
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-              </div>
-            </div>
-          )}
+
         </div>
 
         {/* Right actions */}

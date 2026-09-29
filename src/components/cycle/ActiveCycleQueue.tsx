@@ -5,6 +5,7 @@ import { Play, Check, Eye, EyeOff, Sparkles, Pencil } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 
 interface ActiveCycleQueueProps {
+  cycleName?: string;
   subjects: CycleSubject[];
   currentPointerId: string | null;
   onSelectSubject: (subject: CycleSubject) => void;
@@ -13,6 +14,7 @@ interface ActiveCycleQueueProps {
 }
 
 export function ActiveCycleQueue({
+  cycleName,
   subjects,
   currentPointerId,
   onSelectSubject,
@@ -36,7 +38,7 @@ export function ActiveCycleQueue({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
         <div>
           <h2 className="text-sm sm:text-base font-semibold tracking-wide text-slate-100 uppercase">
-            Fila do Ciclo Ativo
+            {cycleName || 'Fila do Ciclo Ativo'}
           </h2>
           <p className="text-xs text-slate-400">
             {visibleCount} de {totalSubjects} matérias visíveis
