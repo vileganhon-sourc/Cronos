@@ -333,81 +333,58 @@ export default function ConfigurarCiclosPage() {
                         </div>
                       </div>
 
-                      {/* Painel Moderno de Atribuição de Tempo & Duração dos Blocos (Divisão Inteira Garantida) */}
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-background/50 p-3 sm:px-4 sm:py-2.5 shadow-inner">
-                        <div className="flex flex-wrap items-center gap-3 sm:gap-5">
-                          {/* 1. Escolha do Tempo Total Alocado */}
-                          <div className="flex items-center gap-2">
-                            <Clock className="h-3.5 w-3.5 text-primary-light shrink-0" />
-                            <span className="text-xs text-slate-400 font-medium whitespace-nowrap">
-                              Tempo Alocado:
-                            </span>
-                            <select
-                              value={totalMinutes}
-                              onChange={(e) =>
-                                handleTotalTimeChange(subject.id, Number(e.target.value), blockMinutes)
-                              }
-                              className="rounded-lg border border-border bg-background-elevated px-2.5 py-1 text-xs font-bold text-white focus:border-primary focus:outline-none cursor-pointer"
-                            >
-                              {validTotalOptions.map((opt) => (
-                                <option key={opt.minutes} value={opt.minutes} className="bg-slate-900 text-white">
-                                  {opt.label} ({opt.blocks} {opt.blocks === 1 ? 'bloco' : 'blocos'})
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          {/* 2. Escolha da Duração dos Blocos */}
-                          <div className="flex items-center gap-2">
-                            <Layers className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                            <span className="text-xs text-slate-400 font-medium whitespace-nowrap">
-                              Duração do Bloco:
-                            </span>
-                            <select
-                              value={blockMinutes}
-                              onChange={(e) =>
-                                handleBlockDurationChange(subject.id, totalMinutes, Number(e.target.value))
-                              }
-                              className="rounded-lg border border-border bg-background-elevated px-2.5 py-1 text-xs font-bold text-slate-200 focus:border-primary focus:outline-none cursor-pointer"
-                            >
-                              {BLOCK_DURATION_OPTIONS.map((m) => (
-                                <option key={m} value={m} className="bg-slate-900 text-white">
-                                  {m} min
-                                </option>
-                              ))}
-                            </select>
-                          </div>
+                      {/* Barra Compacta de Atribuição de Tempo & Duração dos Blocos */}
+                      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-border/70 bg-background/50 px-3.5 py-2">
+                        {/* 1. Tempo Alocado */}
+                        <div className="flex items-center gap-2">
+                          <Clock className="h-3.5 w-3.5 text-primary-light shrink-0" />
+                          <span className="text-xs text-slate-400 font-medium whitespace-nowrap">
+                            Tempo Alocado:
+                          </span>
+                          <select
+                            value={totalMinutes}
+                            onChange={(e) =>
+                              handleTotalTimeChange(subject.id, Number(e.target.value), blockMinutes)
+                            }
+                            className="rounded-lg border border-border bg-background-elevated px-2.5 py-1 text-xs font-bold text-white focus:border-primary focus:outline-none cursor-pointer"
+                          >
+                            {validTotalOptions.map((opt) => (
+                              <option key={opt.minutes} value={opt.minutes} className="bg-slate-900 text-white">
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
                         </div>
 
-                        {/* 3. Indicador de Divisão Inteira + Stepper [ - ] [ + ] */}
-                        <div className="flex items-center gap-2.5 self-end sm:self-center">
-                          <div className="flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-2.5 py-1">
-                            <span className="font-mono text-xs font-bold text-primary-light">
-                              {blocksCount} {blocksCount === 1 ? 'bloco' : 'blocos'} de {blockMinutes}m
-                            </span>
-                            <span className="text-[10px] text-emerald-400 font-semibold">
-                              (= {formatMinutesToHours(totalMinutes)})
-                            </span>
-                          </div>
+                        {/* 2. Duração do Bloco */}
+                        <div className="flex items-center gap-2">
+                          <Layers className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                          <span className="text-xs text-slate-400 font-medium whitespace-nowrap">
+                            Duração do Bloco:
+                          </span>
+                          <select
+                            value={blockMinutes}
+                            onChange={(e) =>
+                              handleBlockDurationChange(subject.id, totalMinutes, Number(e.target.value))
+                            }
+                            className="rounded-lg border border-border bg-background-elevated px-2.5 py-1 text-xs font-bold text-slate-200 focus:border-primary focus:outline-none cursor-pointer"
+                          >
+                            {BLOCK_DURATION_OPTIONS.map((m) => (
+                              <option key={m} value={m} className="bg-slate-900 text-white">
+                                {m} min
+                              </option>
+                            ))}
+                          </select>
+                        </div>
 
-                          <div className="flex items-center rounded-lg border border-border bg-background-elevated/80 p-0.5">
-                            <button
-                              onClick={() => handleStepBlocks(subject.id, blocksCount, blockMinutes, -1)}
-                              disabled={blocksCount <= 1}
-                              className="flex h-6 w-6 items-center justify-center rounded text-xs font-bold text-slate-400 hover:bg-background hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"
-                              title="Diminuir 1 bloco"
-                            >
-                              -
-                            </button>
-                            <button
-                              onClick={() => handleStepBlocks(subject.id, blocksCount, blockMinutes, 1)}
-                              disabled={blocksCount >= 32}
-                              className="flex h-6 w-6 items-center justify-center rounded text-xs font-bold text-slate-400 hover:bg-background hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"
-                              title="Aumentar 1 bloco"
-                            >
-                              +
-                            </button>
-                          </div>
+                        {/* 3. Quantidade de Blocos */}
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs text-slate-400 font-medium whitespace-nowrap">
+                            Quantidade de Blocos:
+                          </span>
+                          <span className="font-mono text-xs sm:text-sm font-bold text-emerald-400">
+                            {blocksCount}
+                          </span>
                         </div>
                       </div>
                     </div>
