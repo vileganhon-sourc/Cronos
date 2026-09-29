@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import { StudyProvider } from '@/context/StudyContext';
 
 export const metadata: Metadata = {
   title: 'Cronos - Ciclos de Estudo Contínuo',
@@ -14,7 +15,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" className="dark">
       <body className="min-h-screen bg-background text-slate-100 antialiased selection:bg-primary selection:text-white">
-        {children}
+        <StudyProvider>{children}</StudyProvider>
       </body>
     </html>
   );

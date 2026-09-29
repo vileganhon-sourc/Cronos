@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Clock, Volume2, VolumeX, PlusCircle } from 'lucide-react';
+import { useStudyContext } from '@/context/StudyContext';
 
 interface NavbarProps {
   soundEnabled: boolean;
@@ -17,6 +18,7 @@ export function Navbar({
   onOpenQuestionsModal,
 }: NavbarProps) {
   const pathname = usePathname();
+  const { catalogNotebooks } = useStudyContext();
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border bg-[#0E0C18]/90 backdrop-blur-md">
@@ -40,6 +42,19 @@ export function Navbar({
             }`}
           >
             Estudo Diário
+          </Link>
+          <Link
+            href="/cadernos"
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              pathname === '/cadernos'
+                ? 'bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]'
+                : 'text-slate-400 hover:text-white hover:bg-background-elevated'
+            }`}
+          >
+            <span>Cadernos</span>
+            <span className="rounded-full bg-purple-950/80 border border-primary/40 px-1.5 text-[10px] text-primary-light font-mono">
+              {catalogNotebooks.length}
+            </span>
           </Link>
           <Link
             href="/configurar-ciclos"
