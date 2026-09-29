@@ -14,12 +14,21 @@ import {
   Layers,
   Sparkles,
   HelpCircle,
-  RotateCcw
+  RotateCcw,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
 export default function CadernosPage() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isQuestionsModalOpen, setIsQuestionsModalOpen] = useState(false);
+
+  // Estado do Accordion (recolhido por padrão para simetria com Configurar Ciclos)
+  const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
+
+  const toggleExpand = (code: string) => {
+    setExpandedSubjects((prev) => ({ ...prev, [code]: !prev[code] }));
+  };
 
   const {
     catalogSubjects,
@@ -234,8 +243,8 @@ export default function CadernosPage() {
         {/* ========================================================= */}
         {/* LISTAGEM POR DISCIPLINA COM SEUS CADERNOS                 */}
         {/* ========================================================= */}
-        <div className="space-y-5">
-          {visibleSubjects.map((subject) => {
+        <div className="space-y-4">
+          {visibleSubjects.map((subject, index) => {
             const subjectNotebooks = catalogNotebooks.filter(
               (nb) => nb.subject_code === subject.code
             );
@@ -251,21 +260,32 @@ export default function CadernosPage() {
               0
             );
 
+            const isExpanded =
+              expandedSubjects[subject.code] !== undefined
+                ? expandedSubjects[subject.code]
+                : !!searchQuery.trim() && filteredNotebooks.length > 0;
+
             return (
               <div
                 key={subject.code}
-                className="rounded-2xl border border-border bg-background-card p-5 shadow-xl transition hover:border-border-hover"
+                className="rounded-2xl border border-border bg-background/60 p-4 sm:p-5 transition hover:border-border-hover"
               >
-                {/* Header da Disciplina */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/50 pb-3">
-                  <div className="flex items-center gap-3">
+                {/* Linha Principal da Matéria */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  {/* Lado Esquerdo: Ordem, Dot, Nome e Quantidade de Cadernos */}
+                  <div className="flex items-start sm:items-center gap-3">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-background-elevated text-xs font-bold text-slate-300 shrink-0">
+                      {index + 1}
+                    </span>
+
                     <span
-                      className="h-4 w-4 rounded-full shadow-[0_0_10px_rgba(139,92,246,0.4)]"
+                      className="h-3.5 w-3.5 rounded-full shrink-0 mt-1 sm:mt-0"
                       style={{ backgroundColor: subject.color }}
                     />
+
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-base font-bold text-white">{subject.name}</h2>
+                        <h2 className="text-sm sm:text-base font-bold text-white">{subject.name}</h2>
                         <span className="rounded-md border border-border bg-background-elevated px-2 py-0.5 text-[11px] font-medium text-slate-300">
                           {subject.group}
                         </span>
@@ -282,7 +302,8 @@ export default function CadernosPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 self-end sm:self-center">
+                  {/* Lado Direito: Ações + Accordion Toggle */}
+                  <div className="flex items-center justify-between sm:justify-end gap-2.5 self-stretch sm:self-center border-t sm:border-t-0 border-border/50 pt-3 sm:pt-0">
                     <button
                       onClick={() => {
                         setTargetSubjectCodeForNotebook(subject.code);
@@ -309,60 +330,77 @@ export default function CadernosPage() {
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
+
+                    {/* Alternar Expansão dos Cadernos (Accordion) */}
+                    <button
+                      onClick={() => toggleExpand(subject.code)}
+                      className="rounded-lg border border-border bg-background-elevated/70 p-1.5 text-slate-400 hover:text-white transition"
+                      title={isExpanded ? 'Recolher cadernos' : 'Ver cadernos'}
+                    >
+                      {isExpanded ? (
+                        <ChevronUp className="h-4 w-4" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4" />
+                      )}
+                    </button>
                   </div>
                 </div>
 
-                {/* Lista de Cadernos */}
-                <div className="mt-4 max-h-96 overflow-y-auto pr-1 space-y-2">
-                  {filteredNotebooks.length === 0 ? (
-                    <p className="text-center py-6 text-xs text-slate-500">
-                      Nenhum caderno encontrado para essa busca.
-                    </p>
-                  ) : (
-                    filteredNotebooks.map((nb) => (
-                      <div
-                        key={nb.id}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-border/70 bg-background/50 p-3 hover:border-border-hover transition"
-                      >
-                        <div className="flex items-start gap-2.5">
-                          <span className="mt-0.5 rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary-light shrink-0">
-                            CA{String(nb.display_order).padStart(2, '0')}
-                          </span>
-                          <div>
-                            <p className="text-xs font-semibold text-slate-100">{nb.name}</p>
-                            <p className="text-[11px] text-slate-400">{nb.topics}</p>
-                          </div>
-                        </div>
-
-                        {/* Campo para Quantidade de Questões */}
-                        <div className="flex items-center gap-2 self-end sm:self-center">
-                          <div className="flex items-center gap-1.5 bg-background/80 border border-border/80 rounded-lg px-2.5 py-1">
-                            <span className="text-[11px] text-slate-400 font-medium">Qtd:</span>
-                            <input
-                              type="number"
-                              min="1"
-                              max="2000"
-                              value={nb.questions_count}
-                              onChange={(e) =>
-                                updateNotebookQuestions(nb.id, Number(e.target.value))
-                              }
-                              className="w-14 bg-transparent text-right font-mono text-xs font-bold text-primary-light focus:outline-none"
-                            />
-                            <span className="text-[10px] text-slate-500">questões</span>
-                          </div>
-
-                          <button
-                            onClick={() => deleteCatalogNotebook(nb.id)}
-                            className="rounded-lg p-1.5 text-slate-500 hover:text-rose-400 transition"
-                            title="Excluir este caderno"
+                {/* Lista de Cadernos (Exibida apenas quando expandido) */}
+                {isExpanded && (
+                  <div className="mt-4 border-t border-border/50 pt-3">
+                    <div className="max-h-96 overflow-y-auto pr-1 space-y-2">
+                      {filteredNotebooks.length === 0 ? (
+                        <p className="text-center py-6 text-xs text-slate-500">
+                          Nenhum caderno encontrado para essa busca.
+                        </p>
+                      ) : (
+                        filteredNotebooks.map((nb) => (
+                          <div
+                            key={nb.id}
+                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-border/70 bg-background/50 p-3 hover:border-border-hover transition"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
+                            <div className="flex items-start gap-2.5">
+                              <span className="mt-0.5 rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary-light shrink-0">
+                                CA{String(nb.display_order).padStart(2, '0')}
+                              </span>
+                              <div>
+                                <p className="text-xs font-semibold text-slate-100">{nb.name}</p>
+                                <p className="text-[11px] text-slate-400">{nb.topics}</p>
+                              </div>
+                            </div>
+
+                            {/* Campo para Quantidade de Questões */}
+                            <div className="flex items-center gap-2 self-end sm:self-center">
+                              <div className="flex items-center gap-1.5 bg-background/80 border border-border/80 rounded-lg px-2.5 py-1">
+                                <span className="text-[11px] text-slate-400 font-medium">Qtd:</span>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max="2000"
+                                  value={nb.questions_count}
+                                  onChange={(e) =>
+                                    updateNotebookQuestions(nb.id, Number(e.target.value))
+                                  }
+                                  className="w-14 bg-transparent text-right font-mono text-xs font-bold text-primary-light focus:outline-none"
+                                />
+                                <span className="text-[10px] text-slate-500">questões</span>
+                              </div>
+
+                              <button
+                                onClick={() => deleteCatalogNotebook(nb.id)}
+                                className="rounded-lg p-1.5 text-slate-500 hover:text-rose-400 transition"
+                                title="Excluir este caderno"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
