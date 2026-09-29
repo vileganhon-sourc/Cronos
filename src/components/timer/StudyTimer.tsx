@@ -133,7 +133,7 @@ export function StudyTimer({
       <div className="flex items-center justify-between border-b border-border/60 pb-4">
         <div className="flex items-center gap-2">
           <Clock className="h-5 w-5 text-primary-light" />
-          <h2 className="text-sm sm:text-base font-semibold tracking-wide text-slate-100 uppercase">
+          <h2 className="text-sm sm:text-base font-semibold tracking-wide text-slate-100">
             Cronômetro
           </h2>
         </div>
@@ -209,11 +209,11 @@ export function StudyTimer({
       </div>
 
       {/* Ações Primárias */}
-      <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+      <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
         {/* 1. Iniciar / Pausar Cronômetro */}
         <button
           onClick={handleToggleTimer}
-          className={`flex items-center justify-center gap-2 rounded-xl py-3 px-3 text-xs sm:text-sm font-bold text-white shadow-lg transition active:scale-[0.98] ${
+          className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs font-bold text-white shadow-lg transition active:scale-[0.98] whitespace-nowrap ${
             isRunning
               ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
               : 'bg-primary hover:bg-primary-hover shadow-primary/30'
@@ -221,12 +221,12 @@ export function StudyTimer({
         >
           {isRunning ? (
             <>
-              <Pause className="h-4 w-4 fill-current" />
+              <Pause className="h-3.5 w-3.5 fill-current shrink-0" />
               <span>Pausar Cronômetro</span>
             </>
           ) : (
             <>
-              <Play className="h-4 w-4 fill-current" />
+              <Play className="h-3.5 w-3.5 fill-current shrink-0" />
               <span>Iniciar Cronômetro</span>
             </>
           )}
@@ -235,18 +235,18 @@ export function StudyTimer({
         {/* 2. Reiniciar Cronômetro */}
         <button
           onClick={handleRestartTimer}
-          className="flex items-center justify-center gap-2 rounded-xl border border-border bg-background/80 py-3 px-3 text-xs sm:text-sm font-bold text-slate-300 shadow-md transition hover:border-border-hover hover:bg-background-elevated hover:text-white active:scale-[0.98]"
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-primary hover:bg-primary-hover py-2.5 px-2 text-xs font-bold text-white shadow-lg shadow-primary/30 transition active:scale-[0.98] whitespace-nowrap"
         >
-          <RotateCcw className="h-4 w-4" />
+          <RotateCcw className="h-3.5 w-3.5 shrink-0" />
           <span>Reiniciar Cronômetro</span>
         </button>
 
         {/* 3. Concluir Bloco */}
         <button
           onClick={handleComplete}
-          className="flex items-center justify-center gap-2 rounded-xl bg-success py-3 px-3 text-xs sm:text-sm font-bold text-white shadow-lg shadow-success/25 transition hover:bg-success-hover active:scale-[0.98]"
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-success hover:bg-success-hover py-2.5 px-2 text-xs font-bold text-white shadow-lg shadow-success/25 transition active:scale-[0.98] whitespace-nowrap"
         >
-          <CheckCircle2 className="h-4 w-4" />
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
           <span>Concluir Bloco</span>
         </button>
       </div>

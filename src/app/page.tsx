@@ -193,7 +193,13 @@ export default function Home() {
         {/* ELEMENTO 2: Fila do Ciclo Ativo */}
         <section aria-label="Ciclo Ativo">
           <ActiveCycleQueue
-            cycleName={activeCycle ? `Ciclo #${activeCycle.cycle_number}: ${activeCycle.name}` : undefined}
+            cycleName={
+              activeCycle
+                ? activeCycle.name.toLowerCase().startsWith('ciclo')
+                  ? activeCycle.name
+                  : `Ciclo ${activeCycle.cycle_number}: ${activeCycle.name}`
+                : undefined
+            }
             subjects={activeCycleSubjects}
             currentPointerId={currentPointerId}
             onSelectSubject={(subject) => setCurrentPointerId(subject.id)}

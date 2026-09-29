@@ -44,34 +44,47 @@ export function ActiveCycleQueue({
   const totalSubjects = subjects.length;
   const visibleCount = filteredSubjects.length;
 
+  // Regra de Negócio: O ciclo é considerado iniciado quando possui minutos estudados e ainda não foi 100% concluído.
+  // Apenas enquanto o ciclo iniciado estiver em andamento a troca para outros ciclos fica bloqueada.
+  const isCurrentCycleCompleted =
+    subjects.length > 0 &&
+    subjects.every((s) => s.studied_minutes >= s.allocated_minutes);
+  const isCurrentCycleStarted =
+    subjects.some((s) => s.studied_minutes > 0) && !isCurrentCycleCompleted;
+
   return (
     <div className="w-full rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl transition-all">
-      {/* Abas dos Ciclos com Bloqueio de Acesso no Estudo Diário (HU-02 & HU-10) */}
+      {/* Abas dos Ciclos: livre para escolher antes de iniciar ou após concluir todas as matérias e blocos */}
       {cycles && cycles.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
           {cycles.map((c) => {
             const isSelected = c.cycle_number === activeCycleNumber;
-            const isUnlocked = c.cycle_number === 1 || !!c.is_unlocked;
+            // Bloqueia outros ciclos apenas se o ciclo atual já foi iniciado e ainda não concluído
+            const isLockedDueToProgress = isCurrentCycleStarted && !isSelected;
+            const canSelect = !isLockedDueToProgress;
+
             return (
               <button
                 key={c.id}
-                disabled={!isUnlocked}
-                onClick={() => isUnlocked && onSelectCycle?.(c.cycle_number)}
+                disabled={!canSelect}
+                onClick={() => canSelect && onSelectCycle?.(c.cycle_number)}
                 title={
-                  isUnlocked
-                    ? `Estudar Ciclo ${c.cycle_number}`
-                    : 'Conclua o ciclo anterior para desbloquear este ciclo'
+                  isSelected
+                    ? `Ciclo ${c.cycle_number} selecionado`
+                    : isLockedDueToProgress
+                    ? 'Ciclo iniciado: conclua todas as matérias e blocos deste ciclo para escolher um novo ciclo'
+                    : `Escolher Ciclo ${c.cycle_number}`
                 }
-                className={`flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-bold transition active:scale-95 ${
+                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition active:scale-95 ${
                   isSelected
                     ? 'bg-primary text-white shadow-md shadow-primary/30 ring-1 ring-primary-light'
-                    : isUnlocked
+                    : canSelect
                     ? 'border border-border bg-background/50 text-slate-300 hover:border-border-hover hover:text-white'
-                    : 'border border-border/40 bg-background/30 text-slate-500 cursor-not-allowed opacity-60'
+                    : 'border border-border/40 bg-background/30 text-slate-500 cursor-not-allowed opacity-50'
                 }`}
               >
                 <span>Ciclo {c.cycle_number}</span>
-                {!isUnlocked ? (
+                {isLockedDueToProgress ? (
                   <Lock className="h-3 w-3 text-slate-500" />
                 ) : c.is_completed ? (
                   <Check className="h-3 w-3 text-emerald-400" />
@@ -85,7 +98,7 @@ export function ActiveCycleQueue({
       {/* Header da Lista */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
         <div>
-          <h2 className="text-sm sm:text-base font-semibold tracking-wide text-slate-100 uppercase">
+          <h2 className="text-sm sm:text-base font-semibold tracking-wide text-slate-100">
             {cycleName || 'Fila do Ciclo Ativo'}
           </h2>
           <p className="text-xs text-slate-400">
