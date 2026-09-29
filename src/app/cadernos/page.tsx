@@ -304,13 +304,6 @@ export default function CadernosPage() {
                       ) : (
                         <div className="flex items-center gap-2 flex-wrap">
                           <h2 className="text-sm sm:text-base font-bold text-white">{subject.name}</h2>
-                          <button
-                            onClick={() => startEditSubject(subject)}
-                            className="rounded-md p-1 text-slate-400 hover:text-white hover:bg-background-elevated transition"
-                            title="Editar nome da matéria"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
                         </div>
                       )}
                       <p className="text-xs text-slate-400 mt-0.5">
