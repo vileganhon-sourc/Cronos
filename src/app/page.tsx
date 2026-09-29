@@ -23,6 +23,7 @@ export default function Home() {
     recordQuestions,
     unlockNextCycle,
     assignNotebookToBlock,
+    getLastStudiedNotebookForSubject,
   } = useStudyContext();
 
   const [currentPointerId, setCurrentPointerId] = useState<string | null>(null);
@@ -251,6 +252,7 @@ export default function Home() {
             onSelectCycle={(cycleNum) => setActiveStudyCycleNumber(cycleNum)}
             selectedNotebookCode={currentNotebookCode}
             notebooks={catalogNotebooks}
+            getLastStudiedNotebookForSubject={getLastStudiedNotebookForSubject}
           />
         </section>
       </div>

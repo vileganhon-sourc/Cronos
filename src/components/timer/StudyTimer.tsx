@@ -30,7 +30,11 @@ export function StudyTimer({
   onCompleteBlock,
   soundEnabled,
 }: StudyTimerProps) {
-  const { catalogNotebooks } = useStudyContext();
+  const {
+    catalogNotebooks,
+    getNextNotebookForSubject,
+    activeStudyCycleNumber,
+  } = useStudyContext();
 
   const blockMinutes = currentSubject?.block_minutes || 15;
   const [timeLeft, setTimeLeft] = useState<number>(blockMinutes * 60);
@@ -49,7 +53,7 @@ export function StudyTimer({
     return catalogNotebooks.filter((nb) => nb.subject_code === code);
   }, [catalogNotebooks, currentSubject]);
 
-  // Sincroniza o caderno da matéria selecionada com base no bloco atual
+  // Sincroniza o caderno da matéria selecionada com base no bloco atual ou no histórico de ciclos
   useEffect(() => {
     if (subjectNotebooks.length > 0) {
       const exists = subjectNotebooks.some((nb) => nb.id === activeNotebookId);
@@ -71,8 +75,16 @@ export function StudyTimer({
             return code === assignedCode;
           });
           if (found) targetNb = found;
-        } else if (subjectNotebooks[currentBlockIdx]) {
+        } else if (currentBlockIdx > 0 && subjectNotebooks[currentBlockIdx]) {
           targetNb = subjectNotebooks[currentBlockIdx];
+        } else if (currentBlockIdx === 0 && getNextNotebookForSubject && currentSubject) {
+          // Se for o 1º bloco da matéria no ciclo atual, busca o próximo caderno na sequência histórica dos ciclos
+          const sCode = currentSubject.code || currentSubject.name.match(/\(([A-Z]+)\)/)?.[1] || '';
+          const nextSuggested = getNextNotebookForSubject(sCode, activeStudyCycleNumber);
+          if (nextSuggested) {
+            const foundInSubject = subjectNotebooks.find((nb) => nb.id === nextSuggested.id);
+            if (foundInSubject) targetNb = foundInSubject;
+          }
         }
 
         setInternalNotebookId(targetNb.id);
@@ -81,7 +93,7 @@ export function StudyTimer({
     } else {
       setInternalNotebookId('');
     }
-  }, [subjectNotebooks, activeNotebookId, currentSubject, onSelectNotebook]);
+  }, [subjectNotebooks, activeNotebookId, currentSubject, onSelectNotebook, getNextNotebookForSubject, activeStudyCycleNumber]);
 
   // Atualiza duração padrão do bloco se a matéria mudar (NÃO depende de isRunning para não resetar no pause!)
   useEffect(() => {

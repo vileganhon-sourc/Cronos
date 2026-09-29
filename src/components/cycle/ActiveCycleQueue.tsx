@@ -23,6 +23,10 @@ interface ActiveCycleQueueProps {
   onSelectCycle?: (cycleNumber: number) => void;
   selectedNotebookCode?: string;
   notebooks?: NotebookItem[];
+  getLastStudiedNotebookForSubject?: (
+    subjectCode: string,
+    currentCycleNumber?: number
+  ) => string | null;
 }
 
 export function ActiveCycleQueue({
@@ -37,6 +41,7 @@ export function ActiveCycleQueue({
   onSelectCycle,
   selectedNotebookCode,
   notebooks,
+  getLastStudiedNotebookForSubject,
 }: ActiveCycleQueueProps) {
   // Filtro de matérias concluídas (HU-08)
   const filteredSubjects = subjects.filter((s) => {
@@ -155,13 +160,22 @@ export function ActiveCycleQueue({
               return `${m}m`;
             };
 
-            // Determina o último caderno estudado daquela disciplina (ou seja, o caderno do último bloco estudado/atribuído)
-            const lastStudiedCode =
+            const sCode = subject.code || subject.name.match(/\(([A-Z]+)\)/)?.[1] || '';
+
+            // Determina o último caderno estudado daquela disciplina (do ciclo atual ou de ciclos anteriores)
+            let lastStudiedCode =
               completedBlocks > 0
                 ? subject.assigned_notebooks?.[completedBlocks - 1]
                 : subject.assigned_notebooks?.[0] || (isPointer && selectedNotebookCode ? selectedNotebookCode : null);
 
-            const sCode = subject.code || subject.name.match(/\(([A-Z]+)\)/)?.[1] || '';
+            // Se ainda não houve blocos estudados no ciclo atual, busca o histórico de ciclos anteriores
+            if (completedBlocks === 0 && getLastStudiedNotebookForSubject && sCode) {
+              const historicalCode = getLastStudiedNotebookForSubject(sCode, activeCycleNumber);
+              if (historicalCode) {
+                lastStudiedCode = historicalCode;
+              }
+            }
+
             const matchingNb = lastStudiedCode && notebooks
               ? notebooks.find(
                   (n) =>
