@@ -311,9 +311,6 @@ export default function CadernosPage() {
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
-                          <span className="rounded-md border border-border bg-background-elevated px-2 py-0.5 text-[11px] font-medium text-slate-300">
-                            {subject.group}
-                          </span>
                         </div>
                       )}
                       <p className="text-xs text-slate-400 mt-0.5">

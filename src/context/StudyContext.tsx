@@ -16,7 +16,9 @@ export interface CycleSubjectItem {
   name: string;
   group: string;
   color: string;
-  blocks: number; // múltiplos de 15m
+  blocks: number; // quantidade de blocos inteiros
+  block_minutes?: number; // duração de cada bloco em minutos (ex: 15, 20, 25, 30, 45, 50, 60)
+  total_minutes?: number; // tempo total alocado em minutos (sempre blocks * block_minutes)
   display_order: number;
 }
 
@@ -89,6 +91,12 @@ interface StudyContextType {
   addSubjectToCycle: (cycleNumber: number, subjectCode: string, blocks?: number) => void;
   removeSubjectFromCycle: (cycleNumber: number, subjectId: string) => void;
   updateCycleSubjectBlocks: (cycleNumber: number, subjectId: string, delta: number) => void;
+  updateCycleSubjectTime: (
+    cycleNumber: number,
+    subjectId: string,
+    totalMinutes: number,
+    blockMinutes: number
+  ) => void;
   reorderCycleSubjects: (cycleNumber: number, fromIndex: number, toIndex: number) => void;
   createCycle: (name: string, description?: string) => void;
   resetAllDefaults: () => void;
@@ -263,8 +271,43 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           ...c,
           subjects: c.subjects.map((sub) => {
             if (sub.id !== subjectId) return sub;
-            const newBlocks = Math.max(1, Math.min(24, sub.blocks + delta));
-            return { ...sub, blocks: newBlocks };
+            const blockMins = sub.block_minutes || 15;
+            const newBlocks = Math.max(1, Math.min(32, sub.blocks + delta));
+            return {
+              ...sub,
+              blocks: newBlocks,
+              block_minutes: blockMins,
+              total_minutes: newBlocks * blockMins,
+            };
+          }),
+        };
+      })
+    );
+  };
+
+  const updateCycleSubjectTime = (
+    cycleNumber: number,
+    subjectId: string,
+    totalMinutes: number,
+    blockMinutes: number
+  ) => {
+    setCycles((prev) =>
+      prev.map((c) => {
+        if (c.cycle_number !== cycleNumber) return c;
+        return {
+          ...c,
+          subjects: c.subjects.map((sub) => {
+            if (sub.id !== subjectId) return sub;
+            const safeBlockMins = Math.max(1, blockMinutes || 15);
+            // Divisão inteira estrita: número de blocos inteiro
+            const blocks = Math.max(1, Math.round(totalMinutes / safeBlockMins));
+            const safeTotalMins = blocks * safeBlockMins;
+            return {
+              ...sub,
+              blocks,
+              block_minutes: safeBlockMins,
+              total_minutes: safeTotalMins,
+            };
           }),
         };
       })
@@ -334,6 +377,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         addSubjectToCycle,
         removeSubjectFromCycle,
         updateCycleSubjectBlocks,
+        updateCycleSubjectTime,
         reorderCycleSubjects,
         createCycle,
         resetAllDefaults,

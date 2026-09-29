@@ -16,7 +16,8 @@ import {
   ArrowDown,
   X,
   ExternalLink,
-  Layers
+  Layers,
+  Clock,
 } from 'lucide-react';
 
 export default function ConfigurarCiclosPage() {
@@ -30,6 +31,7 @@ export default function ConfigurarCiclosPage() {
     addSubjectToCycle,
     removeSubjectFromCycle,
     updateCycleSubjectBlocks,
+    updateCycleSubjectTime,
     reorderCycleSubjects,
     createCycle,
   } = useStudyContext();
@@ -64,14 +66,38 @@ export default function ConfigurarCiclosPage() {
     return catalogSubjects.filter((s) => !currentCodes.has(s.code));
   }, [catalogSubjects, currentCycle.subjects]);
 
-  // Formata duração em horas e minutos
-  const formatDuration = (blocks: number) => {
-    const mins = blocks * 15;
+  // Opções de Duração dos Blocos (em minutos)
+  const BLOCK_DURATION_OPTIONS = [15, 20, 25, 30, 45, 50, 60, 90];
+
+  // Formata minutos em formato amigável (ex: 1h 30m, 2h, 45m)
+  const formatMinutesToHours = (mins: number) => {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
     if (h > 0 && m > 0) return `${h}h ${m}m`;
     if (h > 0) return `${h}h`;
     return `${m}m`;
+  };
+
+  // Compatibilidade com modal
+  const formatDuration = (blocks: number) => formatMinutesToHours(blocks * 15);
+
+  // Alteração da Duração do Bloco (garante divisão inteira ajustando para o múltiplo mais próximo)
+  const handleBlockDurationChange = (subjectId: string, currentTotal: number, newBlockMins: number) => {
+    const currentBlocks = Math.max(1, Math.round(currentTotal / newBlockMins));
+    const newTotal = currentBlocks * newBlockMins;
+    updateCycleSubjectTime(activeCycleNumber, subjectId, newTotal, newBlockMins);
+  };
+
+  // Alteração do Tempo Total Alocado
+  const handleTotalTimeChange = (subjectId: string, newTotalMins: number, currentBlockMins: number) => {
+    updateCycleSubjectTime(activeCycleNumber, subjectId, newTotalMins, currentBlockMins);
+  };
+
+  // Stepper Rápido de Blocos (+ / -)
+  const handleStepBlocks = (subjectId: string, currentBlocks: number, currentBlockMins: number, delta: number) => {
+    const newBlocks = Math.max(1, Math.min(32, currentBlocks + delta));
+    const newTotal = newBlocks * currentBlockMins;
+    updateCycleSubjectTime(activeCycleNumber, subjectId, newTotal, currentBlockMins);
   };
 
   // Alterna expansão de cadernos
@@ -218,86 +244,56 @@ export default function ConfigurarCiclosPage() {
                   );
                 });
 
+                const blockMinutes = subject.block_minutes || 15;
+                const totalMinutes = subject.total_minutes || (subject.blocks * blockMinutes);
+                const blocksCount = Math.max(1, Math.round(totalMinutes / blockMinutes));
+
+                // Opções de Tempo Total geradas estritamente a partir de múltiplos de blockMinutes (divisão inteira garantida)
+                const validTotalOptions = Array.from({ length: 20 }, (_, i) => {
+                  const count = i + 1;
+                  const mins = count * blockMinutes;
+                  return {
+                    blocks: count,
+                    minutes: mins,
+                    label: formatMinutesToHours(mins),
+                  };
+                });
+
                 return (
                   <div
                     key={subject.id}
                     className="rounded-2xl border border-border bg-background/60 p-4 sm:p-5 transition hover:border-border-hover"
                   >
                     {/* Linha Principal da Matéria */}
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                      {/* Lado Esquerdo: Ordem, Dot, Nome e Quantidade de Cadernos */}
-                      <div className="flex items-start sm:items-center gap-3">
-                        <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-background-elevated text-xs font-bold text-slate-300 shrink-0">
-                          {index + 1}
-                        </span>
+                    <div className="flex flex-col gap-3.5">
+                      {/* Topo do Card: Informações da Matéria e Ações da Fila */}
+                      <div className="flex items-center justify-between gap-3">
+                        {/* Lado Esquerdo: Ordem, Dot, Nome e Quantidade de Cadernos */}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-background-elevated text-xs font-bold text-slate-300 shrink-0">
+                            {index + 1}
+                          </span>
 
-                        <span
-                          className="h-3.5 w-3.5 rounded-full shrink-0 mt-1 sm:mt-0"
-                          style={{ backgroundColor: subject.color }}
-                        />
+                          <span
+                            className="h-3.5 w-3.5 rounded-full shrink-0"
+                            style={{ backgroundColor: subject.color }}
+                          />
 
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-sm sm:text-base font-bold text-white">
+                          <div className="min-w-0">
+                            <h3 className="text-sm sm:text-base font-bold text-white truncate">
                               {subject.name}
                             </h3>
-                            <span className="rounded-md border border-border bg-background-elevated px-2 py-0.5 text-[11px] font-medium text-slate-300">
-                              {subject.group}
-                            </span>
-                          </div>
-
-                          <p className="text-xs text-slate-400 mt-0.5">
-                            {subjectNotebooks.length} Cadernos de Questões vinculados ·{' '}
-                            <span className="text-primary-light font-medium">
-                              {totalSubjectQuestions.toLocaleString('pt-BR')} Questões
-                            </span>
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Lado Direito: Atribuição de Tempo em Blocos de 15m + Setas de Rotação */}
-                      <div className="flex items-center justify-between lg:justify-end gap-3 self-stretch lg:self-center border-t lg:border-t-0 border-border/50 pt-3 lg:pt-0">
-                        {/* Seletor de Carga Horária em Blocos de 15 Minutos */}
-                        <div className="flex items-center gap-3 bg-background/80 border border-border/80 rounded-xl px-3 py-1.5">
-                          <div className="text-right">
-                            <p className="font-mono text-xs font-bold text-primary-light">
-                              {formatDuration(subject.blocks)}
+                            <p className="text-xs text-slate-400 mt-0.5">
+                              {subjectNotebooks.length} Cadernos de Questões vinculados ·{' '}
+                              <span className="text-primary-light font-medium">
+                                {totalSubjectQuestions.toLocaleString('pt-BR')} Questões
+                              </span>
                             </p>
-                            <p className="text-[10px] text-slate-500 font-medium">
-                              {subject.blocks} {subject.blocks === 1 ? 'bloco' : 'blocos'} (15m)
-                            </p>
-                          </div>
-
-                          {/* Stepper [ - ] [ 4 ] [ + ] */}
-                          <div className="flex items-center rounded-lg border border-border bg-background-elevated/80 p-0.5">
-                            <button
-                              onClick={() =>
-                                updateCycleSubjectBlocks(activeCycleNumber, subject.id, -1)
-                              }
-                              disabled={subject.blocks <= 1}
-                              className="flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-background hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"
-                              title="Diminuir 15 minutos"
-                            >
-                              -
-                            </button>
-                            <span className="w-6 text-center font-mono text-xs font-bold text-white">
-                              {subject.blocks}
-                            </span>
-                            <button
-                              onClick={() =>
-                                updateCycleSubjectBlocks(activeCycleNumber, subject.id, 1)
-                              }
-                              disabled={subject.blocks >= 24}
-                              className="flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-background hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"
-                              title="Aumentar 15 minutos"
-                            >
-                              +
-                            </button>
                           </div>
                         </div>
 
-                        {/* Setas de Reordenação da Fila [ ↑ ] [ ↓ ] */}
-                        <div className="flex items-center gap-1">
+                        {/* Lado Direito: Ações (Reordenar, Excluir, Accordion) */}
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             onClick={() => reorderCycleSubjects(activeCycleNumber, index, index - 1)}
                             disabled={index === 0}
@@ -314,29 +310,105 @@ export default function ConfigurarCiclosPage() {
                           >
                             <ArrowDown className="h-4 w-4" />
                           </button>
+
+                          <button
+                            onClick={() => removeSubjectFromCycle(activeCycleNumber, subject.id)}
+                            className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-950/40 hover:text-rose-400 transition"
+                            title="Remover matéria deste ciclo"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+
+                          <button
+                            onClick={() => toggleExpand(subject.code)}
+                            className="rounded-lg border border-border bg-background-elevated/70 p-1.5 text-slate-400 hover:text-white transition"
+                            title={isExpanded ? 'Recolher cadernos' : 'Ver cadernos vinculados'}
+                          >
+                            {isExpanded ? (
+                              <ChevronUp className="h-4 w-4" />
+                            ) : (
+                              <ChevronDown className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Painel Moderno de Atribuição de Tempo & Duração dos Blocos (Divisão Inteira Garantida) */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-background/50 p-3 sm:px-4 sm:py-2.5 shadow-inner">
+                        <div className="flex flex-wrap items-center gap-3 sm:gap-5">
+                          {/* 1. Escolha do Tempo Total Alocado */}
+                          <div className="flex items-center gap-2">
+                            <Clock className="h-3.5 w-3.5 text-primary-light shrink-0" />
+                            <span className="text-xs text-slate-400 font-medium whitespace-nowrap">
+                              Tempo Alocado:
+                            </span>
+                            <select
+                              value={totalMinutes}
+                              onChange={(e) =>
+                                handleTotalTimeChange(subject.id, Number(e.target.value), blockMinutes)
+                              }
+                              className="rounded-lg border border-border bg-background-elevated px-2.5 py-1 text-xs font-bold text-white focus:border-primary focus:outline-none cursor-pointer"
+                            >
+                              {validTotalOptions.map((opt) => (
+                                <option key={opt.minutes} value={opt.minutes} className="bg-slate-900 text-white">
+                                  {opt.label} ({opt.blocks} {opt.blocks === 1 ? 'bloco' : 'blocos'})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          {/* 2. Escolha da Duração dos Blocos */}
+                          <div className="flex items-center gap-2">
+                            <Layers className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                            <span className="text-xs text-slate-400 font-medium whitespace-nowrap">
+                              Duração do Bloco:
+                            </span>
+                            <select
+                              value={blockMinutes}
+                              onChange={(e) =>
+                                handleBlockDurationChange(subject.id, totalMinutes, Number(e.target.value))
+                              }
+                              className="rounded-lg border border-border bg-background-elevated px-2.5 py-1 text-xs font-bold text-slate-200 focus:border-primary focus:outline-none cursor-pointer"
+                            >
+                              {BLOCK_DURATION_OPTIONS.map((m) => (
+                                <option key={m} value={m} className="bg-slate-900 text-white">
+                                  {m} min
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
 
-                        {/* Remover Matéria do Ciclo */}
-                        <button
-                          onClick={() => removeSubjectFromCycle(activeCycleNumber, subject.id)}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-950/40 hover:text-rose-400 transition"
-                          title="Remover matéria deste ciclo"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {/* 3. Indicador de Divisão Inteira + Stepper [ - ] [ + ] */}
+                        <div className="flex items-center gap-2.5 self-end sm:self-center">
+                          <div className="flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-2.5 py-1">
+                            <span className="font-mono text-xs font-bold text-primary-light">
+                              {blocksCount} {blocksCount === 1 ? 'bloco' : 'blocos'} de {blockMinutes}m
+                            </span>
+                            <span className="text-[10px] text-emerald-400 font-semibold">
+                              (= {formatMinutesToHours(totalMinutes)})
+                            </span>
+                          </div>
 
-                        {/* Alternar Expansão dos Cadernos */}
-                        <button
-                          onClick={() => toggleExpand(subject.code)}
-                          className="rounded-lg border border-border bg-background-elevated/70 p-1.5 text-slate-400 hover:text-white transition"
-                          title={isExpanded ? 'Recolher cadernos' : 'Ver cadernos vinculados'}
-                        >
-                          {isExpanded ? (
-                            <ChevronUp className="h-4 w-4" />
-                          ) : (
-                            <ChevronDown className="h-4 w-4" />
-                          )}
-                        </button>
+                          <div className="flex items-center rounded-lg border border-border bg-background-elevated/80 p-0.5">
+                            <button
+                              onClick={() => handleStepBlocks(subject.id, blocksCount, blockMinutes, -1)}
+                              disabled={blocksCount <= 1}
+                              className="flex h-6 w-6 items-center justify-center rounded text-xs font-bold text-slate-400 hover:bg-background hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"
+                              title="Diminuir 1 bloco"
+                            >
+                              -
+                            </button>
+                            <button
+                              onClick={() => handleStepBlocks(subject.id, blocksCount, blockMinutes, 1)}
+                              disabled={blocksCount >= 32}
+                              className="flex h-6 w-6 items-center justify-center rounded text-xs font-bold text-slate-400 hover:bg-background hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"
+                              title="Aumentar 1 bloco"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
