@@ -79,8 +79,10 @@ interface StudyContextType {
   cycles: StudyCycleConfig[];
   // Gerenciamento do Acervo
   addCatalogSubject: (subject: CatalogSubject) => void;
+  updateCatalogSubject: (code: string, data: Partial<CatalogSubject>) => void;
   deleteCatalogSubject: (code: string) => void;
   addCatalogNotebook: (notebook: Omit<NotebookItem, 'id' | 'display_order'>) => void;
+  updateCatalogNotebook: (id: string, data: Partial<NotebookItem>) => void;
   updateNotebookQuestions: (id: string, questionsCount: number) => void;
   deleteCatalogNotebook: (id: string) => void;
   // Gerenciamento de Ciclos
@@ -143,6 +145,29 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const updateCatalogSubject = (code: string, data: Partial<CatalogSubject>) => {
+    setCatalogSubjects((prev) =>
+      prev.map((s) => (s.code === code ? { ...s, ...data } : s))
+    );
+    if (data.name !== undefined || data.group !== undefined || data.color !== undefined) {
+      setCycles((prev) =>
+        prev.map((c) => ({
+          ...c,
+          subjects: c.subjects.map((sub) =>
+            sub.code === code
+              ? {
+                  ...sub,
+                  name: data.name ?? sub.name,
+                  group: data.group ?? sub.group,
+                  color: data.color ?? sub.color,
+                }
+              : sub
+          ),
+        }))
+      );
+    }
+  };
+
   const deleteCatalogSubject = (code: string) => {
     setCatalogSubjects((prev) => prev.filter((s) => s.code !== code));
     setCatalogNotebooks((prev) => prev.filter((n) => n.subject_code !== code));
@@ -169,6 +194,12 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       };
       return [...prev, newNb];
     });
+  };
+
+  const updateCatalogNotebook = (id: string, data: Partial<NotebookItem>) => {
+    setCatalogNotebooks((prev) =>
+      prev.map((nb) => (nb.id === id ? { ...nb, ...data } : nb))
+    );
   };
 
   const updateNotebookQuestions = (id: string, questionsCount: number) => {
@@ -294,8 +325,10 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         catalogNotebooks,
         cycles,
         addCatalogSubject,
+        updateCatalogSubject,
         deleteCatalogSubject,
         addCatalogNotebook,
+        updateCatalogNotebook,
         updateNotebookQuestions,
         deleteCatalogNotebook,
         addSubjectToCycle,

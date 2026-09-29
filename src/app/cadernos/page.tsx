@@ -16,7 +16,9 @@ import {
   HelpCircle,
   RotateCcw,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Pencil,
+  Check,
 } from 'lucide-react';
 
 export default function CadernosPage() {
@@ -34,12 +36,54 @@ export default function CadernosPage() {
     catalogSubjects,
     catalogNotebooks,
     addCatalogSubject,
+    updateCatalogSubject,
     deleteCatalogSubject,
     addCatalogNotebook,
+    updateCatalogNotebook,
     updateNotebookQuestions,
     deleteCatalogNotebook,
     resetAllDefaults,
   } = useStudyContext();
+
+  // Edição de Matéria
+  const [editingSubjectCode, setEditingSubjectCode] = useState<string | null>(null);
+  const [editingSubjectName, setEditingSubjectName] = useState('');
+
+  const startEditSubject = (subject: CatalogSubject) => {
+    setEditingSubjectCode(subject.code);
+    setEditingSubjectName(subject.name);
+  };
+
+  const saveEditSubject = (code: string) => {
+    if (editingSubjectName.trim()) {
+      updateCatalogSubject(code, { name: editingSubjectName.trim() });
+    }
+    setEditingSubjectCode(null);
+  };
+
+  const cancelEditSubject = () => {
+    setEditingSubjectCode(null);
+  };
+
+  // Edição de Caderno
+  const [editingNotebookId, setEditingNotebookId] = useState<string | null>(null);
+  const [editingNotebookName, setEditingNotebookName] = useState('');
+
+  const startEditNotebook = (nb: { id: string; name: string }) => {
+    setEditingNotebookId(nb.id);
+    setEditingNotebookName(nb.name);
+  };
+
+  const saveEditNotebook = (id: string) => {
+    if (editingNotebookName.trim()) {
+      updateCatalogNotebook(id, { name: editingNotebookName.trim() });
+    }
+    setEditingNotebookId(null);
+  };
+
+  const cancelEditNotebook = () => {
+    setEditingNotebookId(null);
+  };
 
   // Busca
   const [searchQuery, setSearchQuery] = useState('');
@@ -227,12 +271,51 @@ export default function CadernosPage() {
                     />
 
                     <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-sm sm:text-base font-bold text-white">{subject.name}</h2>
-                        <span className="rounded-md border border-border bg-background-elevated px-2 py-0.5 text-[11px] font-medium text-slate-300">
-                          {subject.group}
-                        </span>
-                      </div>
+                      {editingSubjectCode === subject.code ? (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <input
+                            type="text"
+                            value={editingSubjectName}
+                            onChange={(e) => setEditingSubjectName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') saveEditSubject(subject.code);
+                              if (e.key === 'Escape') cancelEditSubject();
+                            }}
+                            autoFocus
+                            placeholder="Nome da Matéria"
+                            className="rounded-lg border border-primary bg-background/95 px-2.5 py-1 text-xs sm:text-sm font-bold text-white focus:outline-none min-w-[200px]"
+                          />
+                          <button
+                            onClick={() => saveEditSubject(subject.code)}
+                            className="rounded-lg bg-emerald-600 px-2 py-1 text-xs font-bold text-white hover:bg-emerald-500 transition shadow-sm flex items-center gap-1"
+                            title="Salvar"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Salvar</span>
+                          </button>
+                          <button
+                            onClick={cancelEditSubject}
+                            className="rounded-lg bg-background-elevated px-2 py-1 text-xs text-slate-400 hover:text-white transition"
+                            title="Cancelar"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h2 className="text-sm sm:text-base font-bold text-white">{subject.name}</h2>
+                          <button
+                            onClick={() => startEditSubject(subject)}
+                            className="rounded-md p-1 text-slate-400 hover:text-white hover:bg-background-elevated transition"
+                            title="Editar nome da matéria"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="rounded-md border border-border bg-background-elevated px-2 py-0.5 text-[11px] font-medium text-slate-300">
+                            {subject.group}
+                          </span>
+                        </div>
+                      )}
                       <p className="text-xs text-slate-400 mt-0.5">
                         <strong className="text-slate-200">
                           {subjectNotebooks.length} Cadernos
@@ -256,6 +339,20 @@ export default function CadernosPage() {
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span>Cadastrar Caderno</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        if (editingSubjectCode === subject.code) {
+                          cancelEditSubject();
+                        } else {
+                          startEditSubject(subject);
+                        }
+                      }}
+                      className="rounded-lg p-1.5 text-slate-400 hover:text-white hover:bg-background-elevated transition"
+                      title="Editar nome da matéria"
+                    >
+                      <Pencil className="h-4 w-4" />
                     </button>
 
                     <button
@@ -303,18 +400,59 @@ export default function CadernosPage() {
                             key={nb.id}
                             className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-border/70 bg-background/50 p-3 hover:border-border-hover transition"
                           >
-                            <div className="flex items-start gap-2.5">
+                            <div className="flex items-start gap-2.5 flex-1 min-w-0">
                               <span className="mt-0.5 rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary-light shrink-0">
                                 CA{String(nb.display_order).padStart(2, '0')}
                               </span>
-                              <div>
-                                <p className="text-xs font-semibold text-slate-100">{nb.name}</p>
-                                <p className="text-[11px] text-slate-400">{nb.topics}</p>
-                              </div>
+                              {editingNotebookId === nb.id ? (
+                                <div className="flex items-center gap-1.5 flex-1 mr-2">
+                                  <input
+                                    type="text"
+                                    value={editingNotebookName}
+                                    onChange={(e) => setEditNotebookName(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') saveEditNotebook(nb.id);
+                                      if (e.key === 'Escape') cancelEditNotebook();
+                                    }}
+                                    autoFocus
+                                    placeholder="Nome do caderno"
+                                    className="w-full rounded-lg border border-primary bg-background/95 px-2.5 py-1 text-xs font-semibold text-white focus:outline-none"
+                                  />
+                                  <button
+                                    onClick={() => saveEditNotebook(nb.id)}
+                                    className="flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-emerald-500 transition shrink-0"
+                                    title="Salvar"
+                                  >
+                                    <Check className="h-3 w-3" />
+                                    <span>Salvar</span>
+                                  </button>
+                                  <button
+                                    onClick={cancelEditNotebook}
+                                    className="rounded-md bg-background-elevated px-2 py-1 text-[11px] text-slate-400 hover:text-white transition shrink-0"
+                                    title="Cancelar"
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <p className="text-xs font-semibold text-slate-100 truncate">{nb.name}</p>
+                                    <button
+                                      onClick={() => startEditNotebook(nb)}
+                                      className="opacity-60 hover:opacity-100 text-slate-400 hover:text-primary-light transition p-0.5 shrink-0"
+                                      title="Editar nome do caderno"
+                                    >
+                                      <Pencil className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                  <p className="text-[11px] text-slate-400 truncate">{nb.topics}</p>
+                                </div>
+                              )}
                             </div>
 
-                            {/* Campo para Quantidade de Questões */}
-                            <div className="flex items-center gap-2 self-end sm:self-center">
+                            {/* Campo para Quantidade de Questões e Ações */}
+                            <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
                               <div className="flex items-center gap-1.5 bg-background/80 border border-border/80 rounded-lg px-2.5 py-1">
                                 <span className="text-[11px] text-slate-400 font-medium">Qtd:</span>
                                 <input
@@ -329,6 +467,20 @@ export default function CadernosPage() {
                                 />
                                 <span className="text-[10px] text-slate-500">questões</span>
                               </div>
+
+                              <button
+                                onClick={() => {
+                                  if (editingNotebookId === nb.id) {
+                                    cancelEditNotebook();
+                                  } else {
+                                    startEditNotebook(nb);
+                                  }
+                                }}
+                                className="rounded-lg p-1.5 text-slate-500 hover:text-slate-300 transition"
+                                title="Editar nome do caderno"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
 
                               <button
                                 onClick={() => deleteCatalogNotebook(nb.id)}
