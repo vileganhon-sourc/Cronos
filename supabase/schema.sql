@@ -61,6 +61,21 @@ create table if not exists public.user_cycle_settings (
   updated_at timestamptz default now() not null
 );
 
+-- 5. Cadernos de Questões das Disciplinas
+create table if not exists public.cycle_notebooks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade not null,
+  subject_code text not null,
+  name text not null,
+  topics text not null,
+  questions_count int not null default 100 check (questions_count > 0),
+  questions_solved int default 0 not null check (questions_solved >= 0),
+  questions_correct int default 0 not null check (questions_correct >= 0 and questions_correct <= questions_solved),
+  display_order int not null default 1,
+  is_completed boolean default false not null,
+  created_at timestamptz default now() not null
+);
+
 -- Índices de Alta Performance
 create index if not exists idx_study_cycles_user on public.study_cycles(user_id, cycle_number);
 create index if not exists idx_cycle_subjects_cycle on public.cycle_subjects(cycle_id, display_order);
@@ -72,6 +87,7 @@ alter table public.study_cycles enable row level security;
 alter table public.cycle_subjects enable row level security;
 alter table public.study_sessions enable row level security;
 alter table public.user_cycle_settings enable row level security;
+alter table public.cycle_notebooks enable row level security;
 
 -- Políticas RLS
 drop policy if exists "Users manage own cycles" on public.study_cycles;
@@ -91,6 +107,11 @@ create policy "Users manage own sessions" on public.study_sessions
 
 drop policy if exists "Users manage own settings" on public.user_cycle_settings;
 create policy "Users manage own settings" on public.user_cycle_settings
+  for all using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users manage own notebooks" on public.cycle_notebooks;
+create policy "Users manage own notebooks" on public.cycle_notebooks
   for all using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
 

@@ -49,3 +49,17 @@ export interface UserCycleSettings {
   sound_enabled: boolean;
   updated_at: string;
 }
+
+export interface CycleNotebook {
+  id: string;
+  user_id?: string;
+  subject_code: string; // 'LP', 'DC', 'DP', 'RL', 'DPP', 'DPM', 'DPPM', 'IN'
+  name: string;
+  topics: string;
+  questions_count: number;
+  questions_solved?: number;
+  questions_correct?: number;
+  display_order: number;
+  is_completed?: boolean;
+  created_at?: string;
+}
