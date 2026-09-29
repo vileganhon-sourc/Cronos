@@ -119,10 +119,9 @@ create or replace function public.handle_study_session_inserted()
 returns trigger as $$
 declare
   v_minutes_to_add int;
-  v_cycle_completed boolean;
-  v_next_cycle_id uuid;
+  v_current_cycle_number int;
 begin
-  -- Calcula minutos estudados da sessão (arredondado para blocos ou proporcional)
+  -- Calcula minutos estudados da sessão
   v_minutes_to_add := (new.duration_seconds / 60);
 
   -- Atualiza o acumulador da disciplina
@@ -133,26 +132,31 @@ begin
     questions_correct = questions_correct + coalesce(new.questions_correct, 0)
   where id = new.subject_id;
 
-  -- Verifica se todas as disciplinas do ciclo foram concluídas
-  select not exists (
-    select 1 from public.cycle_subjects
-    where cycle_id = new.cycle_id
-      and studied_minutes < allocated_minutes
-  ) into v_cycle_completed;
+  -- Verifica se ainda resta alguma matéria com minutos pendentes no ciclo
+  perform 1
+  from public.cycle_subjects
+  where cycle_id = new.cycle_id
+    and studied_minutes < allocated_minutes;
 
-  if v_cycle_completed then
+  -- Se não encontrou nenhuma pendente, o ciclo foi 100% concluído!
+  if not found then
+    -- Obtém o cycle_number do ciclo atual
+    select cycle_number into v_current_cycle_number
+    from public.study_cycles
+    where id = new.cycle_id;
+
     -- Marca o ciclo atual como concluído
     update public.study_cycles
     set is_completed = true, updated_at = now()
     where id = new.cycle_id;
 
-    -- Desbloqueia o próximo ciclo (cycle_number + 1)
-    update public.study_cycles
-    set is_unlocked = true, updated_at = now()
-    where user_id = new.user_id
-      and cycle_number = (
-        select cycle_number + 1 from public.study_cycles where id = new.cycle_id
-      );
+    -- Desbloqueia o próximo ciclo (se existir)
+    if v_current_cycle_number is not null then
+      update public.study_cycles
+      set is_unlocked = true, updated_at = now()
+      where user_id = new.user_id
+        and cycle_number = v_current_cycle_number + 1;
+    end if;
   end if;
 
   return new;
