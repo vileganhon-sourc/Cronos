@@ -250,6 +250,7 @@ export default function Home() {
             activeCycleNumber={activeStudyCycleNumber}
             onSelectCycle={(cycleNum) => setActiveStudyCycleNumber(cycleNum)}
             selectedNotebookCode={currentNotebookCode}
+            notebooks={catalogNotebooks}
           />
         </section>
       </div>

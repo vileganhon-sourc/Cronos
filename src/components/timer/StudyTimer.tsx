@@ -168,8 +168,8 @@ export function StudyTimer({
               className="h-2.5 w-2.5 rounded-full shrink-0"
               style={{ backgroundColor: currentSubject?.color || '#8B5CF6' }}
             />
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-              Matéria em Estudo
+            <span className="text-[11px] font-semibold text-slate-400">
+              Matéria em estudo
             </span>
           </div>
 
@@ -197,8 +197,8 @@ export function StudyTimer({
         <div className="rounded-xl border border-border/80 bg-background-elevated/40 p-3 flex flex-col justify-between">
           <div className="flex items-center gap-2 mb-2">
             <BookOpen className="h-3.5 w-3.5 text-primary-light" />
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-              Caderno em Estudo
+            <span className="text-[11px] font-semibold text-slate-400">
+              Caderno em estudo
             </span>
           </div>
 

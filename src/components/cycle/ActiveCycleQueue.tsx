@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
-import { Play, Check, Eye, EyeOff, Pencil, Lock } from 'lucide-react';
+import { Check, Eye, EyeOff, Lock, RotateCw, BookOpen } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
+import { NotebookItem } from '@/data/initialNotebooks';
 
 interface ActiveCycleQueueProps {
   cycleName?: string;
@@ -21,6 +22,7 @@ interface ActiveCycleQueueProps {
   activeCycleNumber?: number;
   onSelectCycle?: (cycleNumber: number) => void;
   selectedNotebookCode?: string;
+  notebooks?: NotebookItem[];
 }
 
 export function ActiveCycleQueue({
@@ -34,6 +36,7 @@ export function ActiveCycleQueue({
   activeCycleNumber,
   onSelectCycle,
   selectedNotebookCode,
+  notebooks,
 }: ActiveCycleQueueProps) {
   // Filtro de matérias concluídas (HU-08)
   const filteredSubjects = subjects.filter((s) => {
@@ -44,7 +47,6 @@ export function ActiveCycleQueue({
   });
 
   const totalSubjects = subjects.length;
-  const visibleCount = filteredSubjects.length;
 
   // Regra de Negócio: O ciclo é considerado iniciado quando possui minutos estudados e ainda não foi 100% concluído.
   // Apenas enquanto o ciclo iniciado estiver em andamento a troca para outros ciclos fica bloqueada.
@@ -56,15 +58,13 @@ export function ActiveCycleQueue({
 
   return (
     <div className="w-full rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl transition-all">
-      {/* Topo do Elemento: Título 'Controle de Ciclos' e Ações */}
+      {/* Topo do Elemento: Título 'Controle de Ciclos' com Ícone e Ações */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
-        <div>
+        <div className="flex items-center gap-2">
+          <RotateCw className="h-5 w-5 text-primary-light" />
           <h2 className="text-sm sm:text-base font-semibold tracking-wide text-slate-100">
             Controle de Ciclos
           </h2>
-          <p className="text-xs text-slate-400">
-            {visibleCount} de {totalSubjects} matérias visíveis
-          </p>
         </div>
 
         {/* Toggle Ocultar Concluídas (HU-08) */}
@@ -136,7 +136,6 @@ export function ActiveCycleQueue({
         ) : (
           filteredSubjects.map((subject) => {
             const isPointer = subject.id === currentPointerId;
-            const isCompleted = subject.studied_minutes >= subject.allocated_minutes;
             const blockMins = subject.block_minutes || 15;
             const totalBlocks = subject.blocks || Math.max(1, Math.round(subject.allocated_minutes / blockMins));
             const completedBlocks = Math.min(
@@ -156,10 +155,30 @@ export function ActiveCycleQueue({
               return `${m}m`;
             };
 
+            // Determina o último caderno estudado daquela disciplina (ou seja, o caderno do último bloco estudado/atribuído)
+            const lastStudiedCode =
+              completedBlocks > 0
+                ? subject.assigned_notebooks?.[completedBlocks - 1]
+                : subject.assigned_notebooks?.[0] || (isPointer && selectedNotebookCode ? selectedNotebookCode : null);
+
+            const sCode = subject.code || subject.name.match(/\(([A-Z]+)\)/)?.[1] || '';
+            const matchingNb = lastStudiedCode && notebooks
+              ? notebooks.find(
+                  (n) =>
+                    (!sCode || n.subject_code === sCode) &&
+                    (n.name.includes(lastStudiedCode) || `CA${String(n.display_order).padStart(2, '0')}` === lastStudiedCode)
+                )
+              : null;
+
+            const topic = matchingNb
+              ? matchingNb.name.split(' - ').slice(2).join(' - ') || matchingNb.topics || matchingNb.name
+              : '';
+
             return (
               <div
                 key={subject.id}
-                className={`relative rounded-xl border p-4 transition-all duration-200 ${
+                onClick={() => onSelectSubject(subject)}
+                className={`relative rounded-xl border p-4 transition-all duration-200 cursor-pointer ${
                   isPointer
                     ? 'border-primary/80 bg-background-elevated/70 shadow-[0_0_20px_rgba(139,92,246,0.15)] ring-1 ring-primary/40'
                     : 'border-border bg-background/50 hover:border-border-hover hover:bg-background/80'
@@ -177,9 +196,6 @@ export function ActiveCycleQueue({
                         <h3 className="text-sm sm:text-base font-bold text-slate-100">
                           {subject.name}
                         </h3>
-                        <span className="rounded-md border border-border bg-background/70 px-2 py-0.5 text-[11px] font-medium text-slate-400">
-                          {subject.subject_group}
-                        </span>
                       </div>
 
                       <p className="mt-1 text-xs text-slate-400">
@@ -222,39 +238,34 @@ export function ActiveCycleQueue({
                             </div>
                           );
                         })}
-                        <span className="ml-1 text-[11px] text-slate-500 font-medium">
-                          {completedBlocks}/{totalBlocks} blocos ({blockMins}m)
-                        </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Ações da Matéria */}
-                  <div className="flex items-center gap-2 self-end sm:self-center">
-                    <button
-                      className="rounded-lg p-2 text-slate-400 hover:text-slate-200 transition"
-                      title="Editar disciplina"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-
-                    {isPointer ? (
-                      <button
-                        onClick={() => onSelectSubject(subject)}
-                        className="flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white shadow-md shadow-primary/30 transition hover:bg-primary-hover active:scale-95"
-                      >
-                        <Play className="h-3.5 w-3.5 fill-current" />
-                        <span>No Cronômetro</span>
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => onSelectSubject(subject)}
-                        className="flex items-center gap-1.5 rounded-xl border border-border bg-background-elevated/70 px-4 py-2 text-xs font-bold text-slate-200 transition hover:border-border-hover hover:bg-background-elevated hover:text-white active:scale-95"
-                      >
-                        <Play className="h-3.5 w-3.5 fill-current" />
-                        <span>Iniciar Estudo</span>
-                      </button>
-                    )}
+                  {/* Último Caderno Estudado (apresentado no lugar dos botões) */}
+                  <div className="flex flex-col items-start sm:items-end justify-center self-start sm:self-center shrink-0">
+                    <span className="text-[11px] font-medium text-slate-400">
+                      Último caderno estudado
+                    </span>
+                    <div className="mt-1 flex items-center gap-1.5">
+                      {lastStudiedCode ? (
+                        <>
+                          <span className="rounded-md border border-primary/40 bg-primary/20 px-2 py-0.5 font-mono text-xs font-bold text-primary-light shadow-[0_0_8px_rgba(139,92,246,0.25)]">
+                            {lastStudiedCode}
+                          </span>
+                          {topic && (
+                            <span
+                              className="max-w-[130px] sm:max-w-[200px] truncate text-xs font-medium text-slate-300"
+                              title={topic}
+                            >
+                              {topic}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-xs font-mono text-slate-500">—</span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
