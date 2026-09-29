@@ -49,19 +49,39 @@ export function StudyTimer({
     return catalogNotebooks.filter((nb) => nb.subject_code === code);
   }, [catalogNotebooks, currentSubject]);
 
-  // Sincroniza o primeiro caderno da matéria selecionada
+  // Sincroniza o caderno da matéria selecionada com base no bloco atual
   useEffect(() => {
     if (subjectNotebooks.length > 0) {
       const exists = subjectNotebooks.some((nb) => nb.id === activeNotebookId);
       if (!exists) {
-        const firstId = subjectNotebooks[0].id;
-        setInternalNotebookId(firstId);
-        onSelectNotebook?.(firstId);
+        // Encontra o caderno adequado para o bloco em sequência
+        const blockMins = currentSubject?.block_minutes || 15;
+        const currentBlockIdx = Math.min(
+          (currentSubject?.blocks || 4) - 1,
+          Math.floor((currentSubject?.studied_minutes || 0) / blockMins)
+        );
+        const assignedCode = currentSubject?.assigned_notebooks?.[currentBlockIdx];
+
+        let targetNb = subjectNotebooks[0];
+        if (assignedCode) {
+          const found = subjectNotebooks.find((nb) => {
+            const code =
+              nb.name.match(/\b(CA\d+)\b/i)?.[1]?.toUpperCase() ||
+              `CA${String(nb.display_order).padStart(2, '0')}`;
+            return code === assignedCode;
+          });
+          if (found) targetNb = found;
+        } else if (subjectNotebooks[currentBlockIdx]) {
+          targetNb = subjectNotebooks[currentBlockIdx];
+        }
+
+        setInternalNotebookId(targetNb.id);
+        onSelectNotebook?.(targetNb.id);
       }
     } else {
       setInternalNotebookId('');
     }
-  }, [subjectNotebooks, activeNotebookId, onSelectNotebook]);
+  }, [subjectNotebooks, activeNotebookId, currentSubject, onSelectNotebook]);
 
   // Atualiza duração padrão do bloco se a matéria mudar (NÃO depende de isRunning para não resetar no pause!)
   useEffect(() => {
@@ -193,11 +213,17 @@ export function StudyTimer({
               }}
               className="w-full rounded-lg border border-border bg-background-card px-3 py-2 text-xs font-semibold text-white focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary truncate"
             >
-              {subjectNotebooks.map((nb) => (
-                <option key={nb.id} value={nb.id} className="bg-background-card text-white">
-                  CA{String(nb.display_order).padStart(2, '0')} - {nb.name}
-                </option>
-              ))}
+              {subjectNotebooks.map((nb) => {
+                const hasCode = /CA\d+/i.test(nb.name);
+                const label = hasCode
+                  ? nb.name
+                  : `CA${String(nb.display_order).padStart(2, '0')} - ${nb.name}`;
+                return (
+                  <option key={nb.id} value={nb.id} className="bg-background-card text-white">
+                    {label}
+                  </option>
+                );
+              })}
             </select>
           )}
         </div>

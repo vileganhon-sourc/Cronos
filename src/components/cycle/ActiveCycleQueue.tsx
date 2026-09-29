@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Play, Check, Eye, EyeOff, Sparkles, Pencil, Lock } from 'lucide-react';
+import { Play, Check, Eye, EyeOff, Pencil, Lock } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 
 interface ActiveCycleQueueProps {
@@ -20,6 +20,7 @@ interface ActiveCycleQueueProps {
   }[];
   activeCycleNumber?: number;
   onSelectCycle?: (cycleNumber: number) => void;
+  selectedNotebookCode?: string;
 }
 
 export function ActiveCycleQueue({
@@ -32,6 +33,7 @@ export function ActiveCycleQueue({
   cycles,
   activeCycleNumber,
   onSelectCycle,
+  selectedNotebookCode,
 }: ActiveCycleQueueProps) {
   // Filtro de matérias concluídas (HU-08)
   const filteredSubjects = subjects.filter((s) => {
@@ -54,7 +56,37 @@ export function ActiveCycleQueue({
 
   return (
     <div className="w-full rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl transition-all">
-      {/* Abas dos Ciclos: livre para escolher antes de iniciar ou após concluir todas as matérias e blocos */}
+      {/* Topo do Elemento: Título 'Controle de Ciclos' e Ações */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
+        <div>
+          <h2 className="text-sm sm:text-base font-semibold tracking-wide text-slate-100">
+            Controle de Ciclos
+          </h2>
+          <p className="text-xs text-slate-400">
+            {visibleCount} de {totalSubjects} matérias visíveis
+          </p>
+        </div>
+
+        {/* Toggle Ocultar Concluídas (HU-08) */}
+        <button
+          onClick={onToggleHideCompleted}
+          className="flex items-center gap-1.5 rounded-lg border border-border bg-background/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-border-hover hover:text-white"
+        >
+          {hideCompleted ? (
+            <>
+              <Eye className="h-3.5 w-3.5 text-slate-400" />
+              <span>Mostrar Concluídas</span>
+            </>
+          ) : (
+            <>
+              <EyeOff className="h-3.5 w-3.5 text-slate-400" />
+              <span>Ocultar Concluídas</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Botões dos Ciclos: Ciclo 1, Ciclo 2 e Ciclo 3 ABAIXO do texto */}
       {cycles && cycles.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
           {cycles.map((c) => {
@@ -95,36 +127,6 @@ export function ActiveCycleQueue({
         </div>
       )}
 
-      {/* Header da Lista */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
-        <div>
-          <h2 className="text-sm sm:text-base font-semibold tracking-wide text-slate-100">
-            {cycleName || 'Fila do Ciclo Ativo'}
-          </h2>
-          <p className="text-xs text-slate-400">
-            {visibleCount} de {totalSubjects} matérias visíveis
-          </p>
-        </div>
-
-        {/* Toggle Ocultar Concluídas (HU-08) */}
-        <button
-          onClick={onToggleHideCompleted}
-          className="flex items-center gap-1.5 rounded-lg border border-border bg-background/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-border-hover hover:text-white"
-        >
-          {hideCompleted ? (
-            <>
-              <Eye className="h-3.5 w-3.5 text-slate-400" />
-              <span>Mostrar Concluídas</span>
-            </>
-          ) : (
-            <>
-              <EyeOff className="h-3.5 w-3.5 text-slate-400" />
-              <span>Ocultar Concluídas</span>
-            </>
-          )}
-        </button>
-      </div>
-
       {/* Lista de Cards de Matérias */}
       <div className="mt-4 flex flex-col gap-3">
         {filteredSubjects.length === 0 ? (
@@ -163,14 +165,6 @@ export function ActiveCycleQueue({
                     : 'border-border bg-background/50 hover:border-border-hover hover:bg-background/80'
                 }`}
               >
-                {/* Badge Flutuante "PRÓXIMO BLOCO DO CICLO" (HU-07) */}
-                {isPointer && (
-                  <div className="absolute -top-2.5 right-4 flex items-center gap-1 rounded-full bg-gradient-to-r from-primary to-[#A78BFA] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_10px_rgba(139,92,246,0.4)]">
-                    <Sparkles className="h-3 w-3" />
-                    <span>Próximo Bloco do Ciclo</span>
-                  </div>
-                )}
-
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   {/* Informações da Matéria */}
                   <div className="flex items-start gap-3">
@@ -194,24 +188,37 @@ export function ActiveCycleQueue({
                         <strong className="text-slate-200">{percent}%</strong>
                       </p>
 
-                      {/* Visualizador de Blocos de 15 Minutos (HU-03) */}
+                      {/* Visualizador de Blocos com Cadernos Atribuídos */}
                       <div className="mt-2.5 flex items-center gap-1.5 flex-wrap">
                         {Array.from({ length: totalBlocks }).map((_, idx) => {
                           const isFilled = idx < completedBlocks;
                           const isCurrent = isPointer && idx === completedBlocks;
+                          const assignedCode =
+                            subject.assigned_notebooks?.[idx] ||
+                            (isCurrent && selectedNotebookCode ? selectedNotebookCode : null);
 
                           return (
                             <div
                               key={idx}
-                              className={`h-5 w-5 rounded-md border flex items-center justify-center transition-all ${
+                              title={
+                                assignedCode
+                                  ? `Bloco ${idx + 1}: ${assignedCode}${
+                                      isFilled ? ' (Concluído)' : isCurrent ? ' (Em andamento)' : ''
+                                    }`
+                                  : `Bloco ${idx + 1}`
+                              }
+                              className={`h-6 min-w-[36px] px-1.5 rounded-lg border flex items-center justify-center gap-1 text-[11px] font-mono font-bold transition-all ${
                                 isFilled
-                                  ? 'border-primary bg-primary text-white shadow-[0_0_6px_rgba(139,92,246,0.5)]'
+                                  ? 'border-primary bg-primary text-white shadow-[0_0_8px_rgba(139,92,246,0.4)]'
                                   : isCurrent
-                                  ? 'border-primary/80 bg-primary/20 ring-1 ring-primary'
-                                  : 'border-border/70 bg-background/80'
+                                  ? 'border-primary/90 bg-primary/20 text-primary-light ring-2 ring-primary/60 shadow-[0_0_10px_rgba(139,92,246,0.25)]'
+                                  : assignedCode
+                                  ? 'border-border/80 bg-background-card/90 text-slate-300'
+                                  : 'border-border/50 bg-background/40 text-slate-500'
                               }`}
                             >
                               {isFilled && <Check className="h-3 w-3 stroke-[3]" />}
+                              <span>{assignedCode || `B${idx + 1}`}</span>
                             </div>
                           );
                         })}

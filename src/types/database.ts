@@ -27,6 +27,7 @@ export interface CycleSubject {
   created_at: string;
   blocks?: number;
   block_minutes?: number;
+  assigned_notebooks?: string[];
 }
 
 export interface StudySession {

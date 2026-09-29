@@ -18,9 +18,11 @@ export default function Home() {
     setActiveStudyCycleNumber,
     activeCycle,
     activeCycleSubjects,
+    catalogNotebooks,
     recordStudyTime,
     recordQuestions,
     unlockNextCycle,
+    assignNotebookToBlock,
   } = useStudyContext();
 
   const [currentPointerId, setCurrentPointerId] = useState<string | null>(null);
@@ -55,6 +57,51 @@ export default function Home() {
     activeCycleSubjects.find((s) => s.id === currentPointerId) ||
     activeCycleSubjects[0] ||
     null;
+
+  // Caderno atualmente selecionado e respectivo código curto (ex: CA01)
+  const currentNotebook = catalogNotebooks.find((n) => n.id === selectedNotebookId);
+  const currentNotebookCode = currentNotebook
+    ? (currentNotebook.name.match(/\b(CA\d+)\b/i)?.[1]?.toUpperCase() ||
+       `CA${String(currentNotebook.display_order).padStart(2, '0')}`)
+    : undefined;
+
+  // Atribuição automática do caderno escolhido ao bloco em sequência da matéria
+  useEffect(() => {
+    if (!currentSubject || !selectedNotebookId || !activeStudyCycleNumber) return;
+
+    const nb = catalogNotebooks.find((n) => n.id === selectedNotebookId);
+    if (!nb) return;
+
+    const match = nb.name.match(/\b(CA\d+)\b/i);
+    const code = match ? match[1].toUpperCase() : `CA${String(nb.display_order).padStart(2, '0')}`;
+
+    const blockMins = currentSubject.block_minutes || 15;
+    const completedBlocks = Math.floor((currentSubject.studied_minutes || 0) / blockMins);
+    const totalBlocks =
+      currentSubject.blocks ||
+      Math.max(1, Math.round((currentSubject.allocated_minutes || 60) / blockMins));
+
+    // Se já concluiu todos os blocos desta matéria, não há próximo bloco a atribuir
+    if (completedBlocks >= totalBlocks) return;
+
+    const currentBlockIndex = completedBlocks;
+    const existing = currentSubject.assigned_notebooks?.[currentBlockIndex];
+
+    if (existing !== code) {
+      assignNotebookToBlock(activeStudyCycleNumber, currentSubject.id, currentBlockIndex, code);
+    }
+  }, [
+    currentSubject?.id,
+    currentSubject?.studied_minutes,
+    currentSubject?.block_minutes,
+    currentSubject?.blocks,
+    currentSubject?.allocated_minutes,
+    currentSubject?.assigned_notebooks,
+    selectedNotebookId,
+    activeStudyCycleNumber,
+    catalogNotebooks,
+    assignNotebookToBlock,
+  ]);
 
   // Supabase client
   const supabase = createClient();
@@ -191,15 +238,9 @@ export default function Home() {
         </section>
 
         {/* ELEMENTO 2: Fila do Ciclo Ativo */}
-        <section aria-label="Ciclo Ativo">
+        <section aria-label="Controle de Ciclos">
           <ActiveCycleQueue
-            cycleName={
-              activeCycle
-                ? activeCycle.name.toLowerCase().startsWith('ciclo')
-                  ? activeCycle.name
-                  : `Ciclo ${activeCycle.cycle_number}: ${activeCycle.name}`
-                : undefined
-            }
+            cycleName="Controle de Ciclos"
             subjects={activeCycleSubjects}
             currentPointerId={currentPointerId}
             onSelectSubject={(subject) => setCurrentPointerId(subject.id)}
@@ -208,6 +249,7 @@ export default function Home() {
             cycles={studyCycles}
             activeCycleNumber={activeStudyCycleNumber}
             onSelectCycle={(cycleNum) => setActiveStudyCycleNumber(cycleNum)}
+            selectedNotebookCode={currentNotebookCode}
           />
         </section>
       </div>

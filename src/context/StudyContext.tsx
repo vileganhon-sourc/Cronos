@@ -24,6 +24,7 @@ export interface CycleSubjectItem {
   studied_minutes?: number;
   questions_solved?: number;
   questions_correct?: number;
+  assigned_notebooks?: string[];
 }
 
 export interface StudyCycleConfig {
@@ -98,6 +99,12 @@ interface StudyContextType {
   recordStudyTime: (cycleNumber: number, subjectId: string, minutes: number) => void;
   recordQuestions: (cycleNumber: number, subjectId: string, solved: number, correct: number) => void;
   unlockNextCycle: (completedCycleNumber: number) => void;
+  assignNotebookToBlock: (
+    cycleNumber: number,
+    subjectId: string,
+    blockIndex: number,
+    notebookCode: string
+  ) => void;
   // Gerenciamento do Acervo
   addCatalogSubject: (subject: CatalogSubject) => void;
   updateCatalogSubject: (code: string, data: Partial<CatalogSubject>) => void;
@@ -203,6 +210,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         display_order: sub.display_order ?? (idx + 1),
         questions_solved: sub.questions_solved || 0,
         questions_correct: sub.questions_correct || 0,
+        assigned_notebooks: sub.assigned_notebooks || [],
         created_at: new Date().toISOString(),
       };
     });
@@ -456,6 +464,31 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const assignNotebookToBlock = (
+    cycleNumber: number,
+    subjectId: string,
+    blockIndex: number,
+    notebookCode: string
+  ) => {
+    setCycles((prev) =>
+      prev.map((c) => {
+        if (c.cycle_number !== cycleNumber) return c;
+        return {
+          ...c,
+          subjects: c.subjects.map((sub) => {
+            if (sub.id !== subjectId) return sub;
+            const currentAssignments = [...(sub.assigned_notebooks || [])];
+            currentAssignments[blockIndex] = notebookCode;
+            return {
+              ...sub,
+              assigned_notebooks: currentAssignments,
+            };
+          }),
+        };
+      })
+    );
+  };
+
   const createCycle = (name: string, description = '') => {
     setCycles((prev) => {
       const nextNumber = prev.length + 1;
@@ -502,6 +535,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         recordStudyTime,
         recordQuestions,
         unlockNextCycle,
+        assignNotebookToBlock,
         addCatalogSubject,
         updateCatalogSubject,
         deleteCatalogSubject,
