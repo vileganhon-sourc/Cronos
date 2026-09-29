@@ -1,0 +1,197 @@
+'use client';
+
+import React from 'react';
+import { Play, Check, Eye, EyeOff, Sparkles, Pencil } from 'lucide-react';
+import { CycleSubject } from '@/types/database';
+
+interface ActiveCycleQueueProps {
+  subjects: CycleSubject[];
+  currentPointerId: string | null;
+  onSelectSubject: (subject: CycleSubject) => void;
+  hideCompleted: boolean;
+  onToggleHideCompleted: () => void;
+}
+
+export function ActiveCycleQueue({
+  subjects,
+  currentPointerId,
+  onSelectSubject,
+  hideCompleted,
+  onToggleHideCompleted,
+}: ActiveCycleQueueProps) {
+  // Filtro de matérias concluídas (HU-08)
+  const filteredSubjects = subjects.filter((s) => {
+    if (hideCompleted && s.studied_minutes >= s.allocated_minutes) {
+      return false;
+    }
+    return true;
+  });
+
+  const totalSubjects = subjects.length;
+  const visibleCount = filteredSubjects.length;
+
+  return (
+    <div className="w-full rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl transition-all">
+      {/* Header da Lista */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
+        <div>
+          <h2 className="text-sm sm:text-base font-semibold tracking-wide text-slate-100 uppercase">
+            Fila do Ciclo Ativo
+          </h2>
+          <p className="text-xs text-slate-400">
+            {visibleCount} de {totalSubjects} matérias visíveis
+          </p>
+        </div>
+
+        {/* Toggle Ocultar Concluídas (HU-08) */}
+        <button
+          onClick={onToggleHideCompleted}
+          className="flex items-center gap-1.5 rounded-lg border border-border bg-background/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-border-hover hover:text-white"
+        >
+          {hideCompleted ? (
+            <>
+              <Eye className="h-3.5 w-3.5 text-slate-400" />
+              <span>Mostrar Concluídas</span>
+            </>
+          ) : (
+            <>
+              <EyeOff className="h-3.5 w-3.5 text-slate-400" />
+              <span>Ocultar Concluídas</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Lista de Cards de Matérias */}
+      <div className="mt-4 flex flex-col gap-3">
+        {filteredSubjects.length === 0 ? (
+          <div className="py-8 text-center text-sm text-slate-400">
+            Todas as matérias deste ciclo foram concluídas! 🎉
+          </div>
+        ) : (
+          filteredSubjects.map((subject) => {
+            const isPointer = subject.id === currentPointerId;
+            const isCompleted = subject.studied_minutes >= subject.allocated_minutes;
+            const totalBlocks = Math.max(1, Math.round(subject.allocated_minutes / 15));
+            const completedBlocks = Math.min(
+              totalBlocks,
+              Math.floor(subject.studied_minutes / 15)
+            );
+            const percent = Math.min(
+              100,
+              Math.round((subject.studied_minutes / subject.allocated_minutes) * 100)
+            );
+
+            // Formatação de minutos para horas e minutos
+            const formatDuration = (mins: number) => {
+              const h = Math.floor(mins / 60);
+              const m = mins % 60;
+              if (h > 0 && m > 0) return `${h}h ${m}m`;
+              if (h > 0) return `${h}h`;
+              return `${m}m`;
+            };
+
+            return (
+              <div
+                key={subject.id}
+                className={`relative rounded-xl border p-4 transition-all duration-200 ${
+                  isPointer
+                    ? 'border-primary/80 bg-background-elevated/70 shadow-[0_0_20px_rgba(139,92,246,0.15)] ring-1 ring-primary/40'
+                    : 'border-border bg-background/50 hover:border-border-hover hover:bg-background/80'
+                }`}
+              >
+                {/* Badge Flutuante "PRÓXIMO BLOCO DO CICLO" (HU-07) */}
+                {isPointer && (
+                  <div className="absolute -top-2.5 right-4 flex items-center gap-1 rounded-full bg-gradient-to-r from-primary to-[#A78BFA] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_10px_rgba(139,92,246,0.4)]">
+                    <Sparkles className="h-3 w-3" />
+                    <span>Próximo Bloco do Ciclo</span>
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  {/* Informações da Matéria */}
+                  <div className="flex items-start gap-3">
+                    <span
+                      className="mt-1 h-3 w-3 rounded-full shrink-0"
+                      style={{ backgroundColor: subject.color }}
+                    />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm sm:text-base font-bold text-slate-100">
+                          {subject.name}
+                        </h3>
+                        <span className="rounded-md border border-border bg-background/70 px-2 py-0.5 text-[11px] font-medium text-slate-400">
+                          {subject.subject_group}
+                        </span>
+                      </div>
+
+                      <p className="mt-1 text-xs text-slate-400">
+                        {formatDuration(subject.studied_minutes)} de{' '}
+                        {formatDuration(subject.allocated_minutes)} ·{' '}
+                        <strong className="text-slate-200">{percent}%</strong>
+                      </p>
+
+                      {/* Visualizador de Blocos de 15 Minutos (HU-03) */}
+                      <div className="mt-2.5 flex items-center gap-1.5 flex-wrap">
+                        {Array.from({ length: totalBlocks }).map((_, idx) => {
+                          const isFilled = idx < completedBlocks;
+                          const isCurrent = isPointer && idx === completedBlocks;
+
+                          return (
+                            <div
+                              key={idx}
+                              className={`h-5 w-5 rounded-md border flex items-center justify-center transition-all ${
+                                isFilled
+                                  ? 'border-primary bg-primary text-white shadow-[0_0_6px_rgba(139,92,246,0.5)]'
+                                  : isCurrent
+                                  ? 'border-primary/80 bg-primary/20 ring-1 ring-primary'
+                                  : 'border-border/70 bg-background/80'
+                              }`}
+                            >
+                              {isFilled && <Check className="h-3 w-3 stroke-[3]" />}
+                            </div>
+                          );
+                        })}
+                        <span className="ml-1 text-[11px] text-slate-500 font-medium">
+                          {completedBlocks}/{totalBlocks} blocos (15m)
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Ações da Matéria */}
+                  <div className="flex items-center gap-2 self-end sm:self-center">
+                    <button
+                      className="rounded-lg p-2 text-slate-400 hover:text-slate-200 transition"
+                      title="Editar disciplina"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+
+                    {isPointer ? (
+                      <button
+                        onClick={() => onSelectSubject(subject)}
+                        className="flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white shadow-md shadow-primary/30 transition hover:bg-primary-hover active:scale-95"
+                      >
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                        <span>No Cronômetro</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => onSelectSubject(subject)}
+                        className="flex items-center gap-1.5 rounded-xl border border-border bg-background-elevated/70 px-4 py-2 text-xs font-bold text-slate-200 transition hover:border-border-hover hover:bg-background-elevated hover:text-white active:scale-95"
+                      >
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                        <span>Iniciar Estudo</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
