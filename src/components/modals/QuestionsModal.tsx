@@ -25,20 +25,25 @@ export function QuestionsModal({
   const subjects = (propSubjects && propSubjects.length > 0) ? propSubjects : activeCycleSubjects;
 
   const [subjectId, setSubjectId] = useState<string>('');
-  const [solved, setSolved] = useState<number>(10);
-  const [correct, setCorrect] = useState<number>(8);
+  const [solved, setSolved] = useState<string>('');
+  const [correct, setCorrect] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
 
-  // Sincroniza a matéria selecionada sempre que o modal abre ou a lista muda
+  // Sincroniza e reseta o formulário sempre que o modal abre
   useEffect(() => {
-    if (isOpen && subjects.length > 0) {
-      if (selectedSubjectId && subjects.some((s) => s.id === selectedSubjectId)) {
-        setSubjectId(selectedSubjectId);
-      } else if (!subjectId || !subjects.some((s) => s.id === subjectId)) {
-        setSubjectId(subjects[0].id);
+    if (isOpen) {
+      setSolved('');
+      setCorrect('');
+      setNotes('');
+      if (subjects.length > 0) {
+        if (selectedSubjectId && subjects.some((s) => s.id === selectedSubjectId)) {
+          setSubjectId(selectedSubjectId);
+        } else if (!subjectId || !subjects.some((s) => s.id === subjectId)) {
+          setSubjectId(subjects[0].id);
+        }
       }
     }
-  }, [isOpen, selectedSubjectId, subjects, subjectId]);
+  }, [isOpen, selectedSubjectId, subjects]);
 
   if (!isOpen) return null;
 
@@ -46,15 +51,25 @@ export function QuestionsModal({
     e.preventDefault();
     if (!subjectId) return;
 
-    recordQuestions(activeStudyCycleNumber, subjectId, Number(solved), Number(correct));
+    const sNum = Number(solved);
+    const cNum = Number(correct);
+    if (!solved || isNaN(sNum) || sNum <= 0) return;
+    if (correct === '' || isNaN(cNum) || cNum < 0) return;
+
+    recordQuestions(activeStudyCycleNumber, subjectId, sNum, cNum);
 
     if (onSave) {
-      onSave(subjectId, Number(solved), Number(correct), notes);
+      onSave(subjectId, sNum, cNum, notes);
     }
+    setSolved('');
+    setCorrect('');
+    setNotes('');
     onClose();
   };
 
-  const percentage = solved > 0 ? Math.round((correct / solved) * 100) : 0;
+  const solvedNum = Number(solved) || 0;
+  const correctNum = Number(correct) || 0;
+  const percentage = solvedNum > 0 ? Math.round((correctNum / solvedNum) * 100) : 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
@@ -106,13 +121,16 @@ export function QuestionsModal({
               <input
                 type="number"
                 min="1"
+                placeholder="0"
                 value={solved}
                 onChange={(e) => {
-                  const val = Number(e.target.value);
+                  const val = e.target.value;
                   setSolved(val);
-                  if (correct > val) setCorrect(val);
+                  if (val !== '' && Number(correct) > Number(val)) {
+                    setCorrect(val);
+                  }
                 }}
-                className="mt-1 w-full rounded-xl border border-border bg-background/80 px-3 py-2 text-sm text-white focus:border-primary focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-border bg-background/80 px-3 py-2 text-sm text-white placeholder-slate-600 focus:border-primary focus:outline-none"
                 required
               />
             </div>
@@ -123,10 +141,11 @@ export function QuestionsModal({
               <input
                 type="number"
                 min="0"
-                max={solved}
+                max={solved !== '' ? Number(solved) : undefined}
+                placeholder="0"
                 value={correct}
-                onChange={(e) => setCorrect(Number(e.target.value))}
-                className="mt-1 w-full rounded-xl border border-border bg-background/80 px-3 py-2 text-sm text-white focus:border-primary focus:outline-none"
+                onChange={(e) => setCorrect(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-border bg-background/80 px-3 py-2 text-sm text-white placeholder-slate-600 focus:border-primary focus:outline-none"
                 required
               />
             </div>
@@ -144,7 +163,7 @@ export function QuestionsModal({
                   : 'text-rose-400'
               }`}
             >
-              {percentage}%
+              {solvedNum > 0 ? `${percentage}%` : '—'}
             </span>
           </div>
 
@@ -172,7 +191,7 @@ export function QuestionsModal({
             </button>
             <button
               type="submit"
-              disabled={!subjectId || subjects.length === 0}
+              disabled={!subjectId || subjects.length === 0 || !solved || Number(solved) <= 0 || correct === ''}
               className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-md shadow-primary/30 hover:bg-primary-hover active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Salvar Registro
