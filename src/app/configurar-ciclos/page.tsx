@@ -9,13 +9,9 @@ import {
   Plus,
   Trash2,
   Lock,
-  Unlock,
   ChevronDown,
   ChevronUp,
   Search,
-  CheckCircle2,
-  Sparkles,
-  HelpCircle,
   FileText
 } from 'lucide-react';
 
@@ -210,57 +206,6 @@ export default function ConfigurarCiclosPage() {
           </div>
         </div>
 
-        {/* ========================================================= */}
-        {/* CARD DO CICLO 1: Informações e Metas                      */}
-        {/* ========================================================= */}
-        <div className="rounded-2xl border border-border bg-background-elevated/40 p-5 shadow-lg">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-white">
-                  Ciclo 1: Base Essencial de Cadernos
-                </h2>
-                <span className="flex items-center gap-1 rounded-full border border-primary/40 bg-primary/20 px-2.5 py-0.5 text-[10px] font-bold text-primary-light">
-                  <Unlock className="h-3 w-3" />
-                  Desbloqueado
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-slate-400">
-                Resolução massiva de cadernos estruturantes (Língua Portuguesa, Constitucional,
-                Penal e Raciocínio Lógico).
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="flex items-center gap-1.5 rounded-xl bg-purple-950/80 border border-primary/50 px-3 py-1.5 text-xs font-semibold text-primary-light">
-                <CheckCircle2 className="h-3.5 w-3.5 text-primary-light" />
-                Ciclo Ativo na Tela Principal
-              </span>
-            </div>
-          </div>
-
-          {/* Mini Estatísticas do Ciclo 1 */}
-          <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3 border-t border-border/60 pt-3">
-            <div className="rounded-xl border border-border/70 bg-background/50 p-2.5">
-              <p className="text-[11px] text-slate-400 font-medium">Cadernos Cadastrados</p>
-              <p className="text-sm font-bold text-white mt-0.5">
-                {cycle1Notebooks.length} Cadernos
-              </p>
-            </div>
-            <div className="rounded-xl border border-border/70 bg-background/50 p-2.5">
-              <p className="text-[11px] text-slate-400 font-medium">Questões na Base</p>
-              <p className="text-sm font-bold text-primary-light mt-0.5">
-                {totalQuestionsCiclo1.toLocaleString('pt-BR')} Questões
-              </p>
-            </div>
-            <div className="rounded-xl border border-border/70 bg-background/50 p-2.5 col-span-2 sm:col-span-1">
-              <p className="text-[11px] text-slate-400 font-medium">Carga Estimada</p>
-              <p className="text-sm font-bold text-slate-200 mt-0.5">
-                3h 45m (15 blocos de 15m)
-              </p>
-            </div>
-          </div>
-        </div>
 
         {/* ========================================================= */}
         {/* ELEMENTO CENTRAL: DISCIPLINAS E CADERNOS DO CICLO 1        */}
@@ -271,7 +216,7 @@ export default function ConfigurarCiclosPage() {
               DISCIPLINAS DO CICLO 1: BASE ESSENCIAL DE CADERNOS (4 MATÉRIAS)
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Disciplinas e seus respectivos cadernos de questões vinculados à rotação contínua.
+              Disciplinas e cadernos vinculados à rotação contínua ({cycle1Notebooks.length} cadernos · {totalQuestionsCiclo1.toLocaleString('pt-BR')} questões).
             </p>
           </div>
 
