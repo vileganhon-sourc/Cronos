@@ -102,21 +102,15 @@ export default function ConfigurarCiclosPage() {
 
       <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 space-y-6">
         {/* ========================================================= */}
-        {/* BANNER DO TOPO: Gestão dos Ciclos de Estudos              */}
+        {/* BANNER DO TOPO: Configurar Ciclos                         */}
         {/* ========================================================= */}
         <div className="rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <BookOpen className="h-5 w-5 text-primary-light" />
-                <h1 className="text-base sm:text-lg font-bold text-white tracking-wide">
-                  Gestão dos Ciclos de Estudos ({cycles.length} Ciclos)
-                </h1>
-              </div>
-              <p className="mt-1 text-xs text-slate-400 max-w-xl">
-                Monte e organize seus ciclos selecionando as matérias do acervo e definindo o tempo
-                de estudo em blocos indivisíveis de 15 minutos.
-              </p>
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-5 w-5 text-primary-light" />
+              <h1 className="text-base sm:text-lg font-bold text-white tracking-wide">
+                Configurar Ciclos
+              </h1>
             </div>
 
             <button
@@ -159,19 +153,14 @@ export default function ConfigurarCiclosPage() {
         </div>
 
         {/* ========================================================= */}
-        {/* ELEMENTO CENTRAL: DISCIPLINAS DO CICLO                     */}
+        {/* ELEMENTO CENTRAL: Disciplinas do Ciclo                     */}
         {/* ========================================================= */}
         <div className="rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl">
           {/* Header do Elemento com o botão "+ Adicionar Matéria" */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
-            <div>
-              <h2 className="text-base font-bold uppercase tracking-wider text-slate-100">
-                Disciplinas do Ciclo
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {currentCycle.name} · {currentCycle.subjects.length} matérias vinculadas
-              </p>
-            </div>
+            <h2 className="text-base font-bold text-slate-100">
+              Disciplinas do Ciclo
+            </h2>
 
             {/* Botão Adicionar Matéria */}
             <button
