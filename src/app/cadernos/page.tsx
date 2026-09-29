@@ -41,8 +41,7 @@ export default function CadernosPage() {
     resetAllDefaults,
   } = useStudyContext();
 
-  // Filtros
-  const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>('ALL');
+  // Busca
   const [searchQuery, setSearchQuery] = useState('');
 
   // Modais de Criação
@@ -111,11 +110,8 @@ export default function CadernosPage() {
     [catalogNotebooks]
   );
 
-  // Disciplinas filtradas
-  const visibleSubjects = useMemo(() => {
-    if (selectedSubjectFilter === 'ALL') return catalogSubjects;
-    return catalogSubjects.filter((s) => s.code === selectedSubjectFilter);
-  }, [catalogSubjects, selectedSubjectFilter]);
+  // Disciplinas
+  const visibleSubjects = catalogSubjects;
 
   return (
     <main className="min-h-screen bg-background pb-20">
@@ -128,42 +124,24 @@ export default function CadernosPage() {
 
       <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 space-y-6">
         {/* ========================================================= */}
-        {/* BANNER PRINCIPAL: Cadastro de Matérias e Cadernos          */}
+        {/* BANNER PRINCIPAL: Matérias e Cadernos                      */}
         {/* ========================================================= */}
         <div className="rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <Layers className="h-5 w-5 text-primary-light" />
-                <h1 className="text-base sm:text-lg font-bold text-white tracking-wide">
-                  Acervo Central de Matérias e Cadernos
-                </h1>
-              </div>
-              <p className="mt-1 text-xs text-slate-400 max-w-xl">
-                Base centralizada de conhecimento. Cadastre aqui suas disciplinas e cadernos de
-                questões, que serão posteriormente vinculados e cronometrados nos seus ciclos de
-                estudo.
-              </p>
+            <div className="flex items-center gap-2">
+              <Layers className="h-5 w-5 text-primary-light" />
+              <h1 className="text-base sm:text-lg font-bold text-white tracking-wide">
+                Matérias e Cadernos
+              </h1>
             </div>
 
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setIsAddSubjectModalOpen(true)}
-                className="flex items-center gap-1.5 rounded-xl border border-border bg-background/60 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-border-hover hover:text-white"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Nova Matéria</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setTargetSubjectCodeForNotebook(catalogSubjects[0]?.code || 'LP');
-                  setIsAddNotebookModalOpen(true);
-                }}
                 className="flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-primary/30 transition hover:bg-primary-hover active:scale-95"
               >
                 <Plus className="h-4 w-4" />
-                <span>Novo Caderno</span>
+                <span>Incluir Matéria</span>
               </button>
             </div>
           </div>
@@ -192,52 +170,17 @@ export default function CadernosPage() {
         </div>
 
         {/* ========================================================= */}
-        {/* BARRA DE FILTROS E BUSCA                                  */}
+        {/* BARRA DE BUSCA                                            */}
         {/* ========================================================= */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          {/* Chips de Matérias */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
-            <button
-              onClick={() => setSelectedSubjectFilter('ALL')}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition whitespace-nowrap ${
-                selectedSubjectFilter === 'ALL'
-                  ? 'bg-primary text-white shadow-md shadow-primary/30'
-                  : 'border border-border bg-background-card text-slate-400 hover:text-white'
-              }`}
-            >
-              Todas ({catalogNotebooks.length})
-            </button>
-            {catalogSubjects.map((s) => {
-              const count = catalogNotebooks.filter((n) => n.subject_code === s.code).length;
-              return (
-                <button
-                  key={s.code}
-                  onClick={() => setSelectedSubjectFilter(s.code)}
-                  className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
-                    selectedSubjectFilter === s.code
-                      ? 'bg-primary text-white shadow-md shadow-primary/30'
-                      : 'border border-border bg-background-card text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: s.color }} />
-                  <span>{s.code}</span>
-                  <span className="text-[10px] opacity-70">({count})</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Campo de Pesquisa Geral */}
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Buscar caderno ou tópico..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background-card pl-9 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:border-primary focus:outline-none"
-            />
-          </div>
+        <div className="relative w-full">
+          <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+          <input
+            type="text"
+            placeholder="Buscar caderno ou tópico..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full rounded-xl border border-border bg-background-card pl-10 pr-4 py-2 text-xs sm:text-sm text-slate-200 placeholder-slate-500 focus:border-primary focus:outline-none transition shadow-sm"
+          />
         </div>
 
         {/* ========================================================= */}
