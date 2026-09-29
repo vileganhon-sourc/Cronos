@@ -579,8 +579,6 @@ export default function ConfigurarCiclosPage() {
       <QuestionsModal
         isOpen={isQuestionsModalOpen}
         onClose={() => setIsQuestionsModalOpen(false)}
-        subjects={[]}
-        onSave={() => {}}
       />
     </main>
   );

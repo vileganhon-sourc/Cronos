@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Play, Check, Eye, EyeOff, Sparkles, Pencil } from 'lucide-react';
+import { Play, Check, Eye, EyeOff, Sparkles, Pencil, Lock } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 
 interface ActiveCycleQueueProps {
@@ -11,6 +11,15 @@ interface ActiveCycleQueueProps {
   onSelectSubject: (subject: CycleSubject) => void;
   hideCompleted: boolean;
   onToggleHideCompleted: () => void;
+  cycles?: {
+    id: string;
+    cycle_number: number;
+    name: string;
+    is_unlocked?: boolean;
+    is_completed?: boolean;
+  }[];
+  activeCycleNumber?: number;
+  onSelectCycle?: (cycleNumber: number) => void;
 }
 
 export function ActiveCycleQueue({
@@ -20,6 +29,9 @@ export function ActiveCycleQueue({
   onSelectSubject,
   hideCompleted,
   onToggleHideCompleted,
+  cycles,
+  activeCycleNumber,
+  onSelectCycle,
 }: ActiveCycleQueueProps) {
   // Filtro de matérias concluídas (HU-08)
   const filteredSubjects = subjects.filter((s) => {
@@ -34,6 +46,42 @@ export function ActiveCycleQueue({
 
   return (
     <div className="w-full rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl transition-all">
+      {/* Abas dos Ciclos com Bloqueio de Acesso no Estudo Diário (HU-02 & HU-10) */}
+      {cycles && cycles.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
+          {cycles.map((c) => {
+            const isSelected = c.cycle_number === activeCycleNumber;
+            const isUnlocked = c.cycle_number === 1 || !!c.is_unlocked;
+            return (
+              <button
+                key={c.id}
+                disabled={!isUnlocked}
+                onClick={() => isUnlocked && onSelectCycle?.(c.cycle_number)}
+                title={
+                  isUnlocked
+                    ? `Estudar Ciclo ${c.cycle_number}`
+                    : 'Conclua o ciclo anterior para desbloquear este ciclo'
+                }
+                className={`flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-bold transition active:scale-95 ${
+                  isSelected
+                    ? 'bg-primary text-white shadow-md shadow-primary/30 ring-1 ring-primary-light'
+                    : isUnlocked
+                    ? 'border border-border bg-background/50 text-slate-300 hover:border-border-hover hover:text-white'
+                    : 'border border-border/40 bg-background/30 text-slate-500 cursor-not-allowed opacity-60'
+                }`}
+              >
+                <span>Ciclo {c.cycle_number}</span>
+                {!isUnlocked ? (
+                  <Lock className="h-3 w-3 text-slate-500" />
+                ) : c.is_completed ? (
+                  <Check className="h-3 w-3 text-emerald-400" />
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Header da Lista */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
         <div>
@@ -68,21 +116,21 @@ export function ActiveCycleQueue({
       <div className="mt-4 flex flex-col gap-3">
         {filteredSubjects.length === 0 ? (
           <div className="py-8 text-center text-sm text-slate-400">
-            Todas as matérias deste ciclo foram concluídas! 🎉
+            {totalSubjects === 0 ? 'Nenhuma disciplina incluída neste ciclo. Configure em "Configurar Ciclos".' : 'Todas as matérias deste ciclo foram concluídas! 🎉'}
           </div>
         ) : (
           filteredSubjects.map((subject) => {
             const isPointer = subject.id === currentPointerId;
             const isCompleted = subject.studied_minutes >= subject.allocated_minutes;
-            const totalBlocks = Math.max(1, Math.round(subject.allocated_minutes / 15));
+            const blockMins = subject.block_minutes || 15;
+            const totalBlocks = subject.blocks || Math.max(1, Math.round(subject.allocated_minutes / blockMins));
             const completedBlocks = Math.min(
               totalBlocks,
-              Math.floor(subject.studied_minutes / 15)
+              Math.floor(subject.studied_minutes / blockMins)
             );
-            const percent = Math.min(
-              100,
-              Math.round((subject.studied_minutes / subject.allocated_minutes) * 100)
-            );
+            const percent = subject.allocated_minutes > 0
+              ? Math.min(100, Math.round((subject.studied_minutes / subject.allocated_minutes) * 100))
+              : 0;
 
             // Formatação de minutos para horas e minutos
             const formatDuration = (mins: number) => {
@@ -155,7 +203,7 @@ export function ActiveCycleQueue({
                           );
                         })}
                         <span className="ml-1 text-[11px] text-slate-500 font-medium">
-                          {completedBlocks}/{totalBlocks} blocos (15m)
+                          {completedBlocks}/{totalBlocks} blocos ({blockMins}m)
                         </span>
                       </div>
                     </div>

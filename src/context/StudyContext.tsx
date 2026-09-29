@@ -1,7 +1,8 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { INITIAL_NOTEBOOKS, NotebookItem } from '@/data/initialNotebooks';
+import { CycleSubject } from '@/types/database';
 
 export interface CatalogSubject {
   code: string;
@@ -20,6 +21,9 @@ export interface CycleSubjectItem {
   block_minutes?: number; // duração de cada bloco em minutos (ex: 15, 20, 25, 30, 45, 50, 60)
   total_minutes?: number; // tempo total alocado em minutos (sempre blocks * block_minutes)
   display_order: number;
+  studied_minutes?: number;
+  questions_solved?: number;
+  questions_correct?: number;
 }
 
 export interface StudyCycleConfig {
@@ -27,6 +31,8 @@ export interface StudyCycleConfig {
   cycle_number: number;
   name: string;
   description: string;
+  is_unlocked?: boolean;
+  is_completed?: boolean;
   subjects: CycleSubjectItem[];
 }
 
@@ -47,11 +53,13 @@ export const INITIAL_CYCLES_STATE: StudyCycleConfig[] = [
     cycle_number: 1,
     name: 'Ciclo 1: Base Essencial de Cadernos',
     description: 'Resolução massiva de cadernos estruturantes (Língua Portuguesa, Constitucional, Penal e Raciocínio Lógico).',
+    is_unlocked: true,
+    is_completed: false,
     subjects: [
-      { id: 'cs-1', code: 'LP', name: 'Língua Portuguesa (LP)', group: 'Linguagem', color: '#8B5CF6', blocks: 4, display_order: 1 },
-      { id: 'cs-2', code: 'DC', name: 'Direito Constitucional (DC)', group: 'Jurídico Constitucional', color: '#10B981', blocks: 4, display_order: 2 },
-      { id: 'cs-3', code: 'DP', name: 'Direito Penal (DP)', group: 'Jurídico Substantivo', color: '#F43F5E', blocks: 4, display_order: 3 },
-      { id: 'cs-4', code: 'RL', name: 'Raciocínio Lógico (RL)', group: 'Exatas / Lógica', color: '#06B6D4', blocks: 3, display_order: 4 },
+      { id: 'cs-1', code: 'LP', name: 'Língua Portuguesa (LP)', group: 'Linguagem', color: '#8B5CF6', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 1 },
+      { id: 'cs-2', code: 'DC', name: 'Direito Constitucional (DC)', group: 'Jurídico Constitucional', color: '#10B981', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 2 },
+      { id: 'cs-3', code: 'DP', name: 'Direito Penal (DP)', group: 'Jurídico Substantivo', color: '#F43F5E', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 3 },
+      { id: 'cs-4', code: 'RL', name: 'Raciocínio Lógico (RL)', group: 'Exatas / Lógica', color: '#06B6D4', blocks: 3, block_minutes: 15, total_minutes: 45, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 4 },
     ],
   },
   {
@@ -59,11 +67,13 @@ export const INITIAL_CYCLES_STATE: StudyCycleConfig[] = [
     cycle_number: 2,
     name: 'Ciclo 2: Cadernos Processuais & Militar',
     description: 'Cadernos de Processo Penal, Direito Penal Militar, Processo Penal Militar e Informática.',
+    is_unlocked: false,
+    is_completed: false,
     subjects: [
-      { id: 'cs-5', code: 'DPP', name: 'Direito Processual Penal (DPP)', group: 'Jurídico Processual', color: '#818CF8', blocks: 4, display_order: 1 },
-      { id: 'cs-6', code: 'DPM', name: 'Direito Penal Militar (DPM)', group: 'Jurídico Militar', color: '#F59E0B', blocks: 3, display_order: 2 },
-      { id: 'cs-7', code: 'DPPM', name: 'Direito Processual Penal Militar (DPPM)', group: 'Jurídico Processual Militar', color: '#EF4444', blocks: 3, display_order: 3 },
-      { id: 'cs-8', code: 'IN', name: 'Informática (IN)', group: 'Exatas / Tecnologia', color: '#14B8A6', blocks: 3, display_order: 4 },
+      { id: 'cs-5', code: 'DPP', name: 'Direito Processual Penal (DPP)', group: 'Jurídico Processual', color: '#818CF8', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 1 },
+      { id: 'cs-6', code: 'DPM', name: 'Direito Penal Militar (DPM)', group: 'Jurídico Militar', color: '#F59E0B', blocks: 3, block_minutes: 15, total_minutes: 45, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 2 },
+      { id: 'cs-7', code: 'DPPM', name: 'Direito Processual Penal Militar (DPPM)', group: 'Jurídico Processual Militar', color: '#EF4444', blocks: 3, block_minutes: 15, total_minutes: 45, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 3 },
+      { id: 'cs-8', code: 'IN', name: 'Informática (IN)', group: 'Exatas / Tecnologia', color: '#14B8A6', blocks: 3, block_minutes: 15, total_minutes: 45, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 4 },
     ],
   },
   {
@@ -71,6 +81,8 @@ export const INITIAL_CYCLES_STATE: StudyCycleConfig[] = [
     cycle_number: 3,
     name: 'Ciclo 3: Especializado & TI',
     description: 'Aprofundamento em tópicos específicos e reta final.',
+    is_unlocked: false,
+    is_completed: false,
     subjects: [],
   },
 ];
@@ -79,6 +91,13 @@ interface StudyContextType {
   catalogSubjects: CatalogSubject[];
   catalogNotebooks: NotebookItem[];
   cycles: StudyCycleConfig[];
+  activeStudyCycleNumber: number;
+  setActiveStudyCycleNumber: (n: number) => void;
+  activeCycle: StudyCycleConfig;
+  activeCycleSubjects: CycleSubject[];
+  recordStudyTime: (cycleNumber: number, subjectId: string, minutes: number) => void;
+  recordQuestions: (cycleNumber: number, subjectId: string, solved: number, correct: number) => void;
+  unlockNextCycle: (completedCycleNumber: number) => void;
   // Gerenciamento do Acervo
   addCatalogSubject: (subject: CatalogSubject) => void;
   updateCatalogSubject: (code: string, data: Partial<CatalogSubject>) => void;
@@ -108,12 +127,14 @@ const STORAGE_KEYS = {
   SUBJECTS: 'cronos_catalog_subjects_v1',
   NOTEBOOKS: 'cronos_catalog_notebooks_v1',
   CYCLES: 'cronos_cycles_v1',
+  ACTIVE_CYCLE_NUM: 'cronos_active_study_cycle_num_v1',
 };
 
 export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [catalogSubjects, setCatalogSubjects] = useState<CatalogSubject[]>(INITIAL_CATALOG_SUBJECTS);
   const [catalogNotebooks, setCatalogNotebooks] = useState<NotebookItem[]>(INITIAL_NOTEBOOKS);
   const [cycles, setCycles] = useState<StudyCycleConfig[]>(INITIAL_CYCLES_STATE);
+  const [activeStudyCycleNumber, setActiveStudyCycleNumberState] = useState<number>(1);
   const [isHydrated, setIsHydrated] = useState(false);
 
   // Carrega do localStorage no browser
@@ -122,10 +143,12 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const savedSubs = localStorage.getItem(STORAGE_KEYS.SUBJECTS);
       const savedNbs = localStorage.getItem(STORAGE_KEYS.NOTEBOOKS);
       const savedCycles = localStorage.getItem(STORAGE_KEYS.CYCLES);
+      const savedActiveNum = localStorage.getItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM);
 
       if (savedSubs) setCatalogSubjects(JSON.parse(savedSubs));
       if (savedNbs) setCatalogNotebooks(JSON.parse(savedNbs));
       if (savedCycles) setCycles(JSON.parse(savedCycles));
+      if (savedActiveNum) setActiveStudyCycleNumberState(Number(savedActiveNum) || 1);
     } catch (e) {
       console.warn('Erro ao carregar dados do localStorage:', e);
     }
@@ -139,10 +162,50 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE_KEYS.SUBJECTS, JSON.stringify(catalogSubjects));
       localStorage.setItem(STORAGE_KEYS.NOTEBOOKS, JSON.stringify(catalogNotebooks));
       localStorage.setItem(STORAGE_KEYS.CYCLES, JSON.stringify(cycles));
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM, String(activeStudyCycleNumber));
     } catch (e) {
       console.warn('Erro ao salvar no localStorage:', e);
     }
-  }, [catalogSubjects, catalogNotebooks, cycles, isHydrated]);
+  }, [catalogSubjects, catalogNotebooks, cycles, activeStudyCycleNumber, isHydrated]);
+
+  const setActiveStudyCycleNumber = (num: number) => {
+    setActiveStudyCycleNumberState(num);
+    try {
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM, String(num));
+    } catch (e) {
+      console.warn('Erro ao salvar ciclo ativo:', e);
+    }
+  };
+
+  // Ciclo Ativo atual de estudo
+  const activeCycle = useMemo(() => {
+    return cycles.find((c) => c.cycle_number === activeStudyCycleNumber) || cycles[0] || INITIAL_CYCLES_STATE[0];
+  }, [cycles, activeStudyCycleNumber]);
+
+  // Lista de matérias do ciclo ativo formatadas como CycleSubject para uso no Estudo Diário e Modais
+  const activeCycleSubjects = useMemo<CycleSubject[]>(() => {
+    if (!activeCycle || !activeCycle.subjects) return [];
+    return activeCycle.subjects.map((sub, idx) => {
+      const blockMins = sub.block_minutes || 15;
+      const totalMins = sub.total_minutes || (sub.blocks * blockMins);
+      return {
+        id: sub.id,
+        user_id: 'default-user',
+        cycle_id: activeCycle.id,
+        name: sub.name,
+        subject_group: sub.group,
+        color: sub.color,
+        blocks: sub.blocks,
+        block_minutes: blockMins,
+        allocated_minutes: totalMins,
+        studied_minutes: sub.studied_minutes || 0,
+        display_order: sub.display_order ?? (idx + 1),
+        questions_solved: sub.questions_solved || 0,
+        questions_correct: sub.questions_correct || 0,
+        created_at: new Date().toISOString(),
+      };
+    });
+  }, [activeCycle]);
 
   // A. Ações de Matérias do Acervo
   const addCatalogSubject = (subject: CatalogSubject) => {
@@ -239,6 +302,11 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           group: subjectInfo.group,
           color: subjectInfo.color,
           blocks,
+          block_minutes: 15,
+          total_minutes: blocks * 15,
+          studied_minutes: 0,
+          questions_solved: 0,
+          questions_correct: 0,
           display_order: c.subjects.length + 1,
         };
 
@@ -332,6 +400,61 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const recordStudyTime = (cycleNumber: number, subjectId: string, minutes: number) => {
+    setCycles((prev) =>
+      prev.map((c) => {
+        if (c.cycle_number !== cycleNumber) return c;
+        return {
+          ...c,
+          subjects: c.subjects.map((sub) => {
+            if (sub.id !== subjectId) return sub;
+            return {
+              ...sub,
+              studied_minutes: (sub.studied_minutes || 0) + minutes,
+            };
+          }),
+        };
+      })
+    );
+  };
+
+  const recordQuestions = (cycleNumber: number, subjectId: string, solved: number, correct: number) => {
+    setCycles((prev) =>
+      prev.map((c) => {
+        if (c.cycle_number !== cycleNumber) return c;
+        return {
+          ...c,
+          subjects: c.subjects.map((sub) => {
+            if (sub.id !== subjectId) return sub;
+            return {
+              ...sub,
+              questions_solved: (sub.questions_solved || 0) + solved,
+              questions_correct: (sub.questions_correct || 0) + correct,
+            };
+          }),
+        };
+      })
+    );
+  };
+
+  const unlockNextCycle = (completedCycleNumber: number) => {
+    setCycles((prev) =>
+      prev.map((c) => {
+        if (c.cycle_number === completedCycleNumber) {
+          return { ...c, is_completed: true };
+        }
+        if (c.cycle_number === completedCycleNumber + 1) {
+          return { ...c, is_unlocked: true };
+        }
+        return c;
+      })
+    );
+    const nextCycle = cycles.find((c) => c.cycle_number === completedCycleNumber + 1);
+    if (nextCycle) {
+      setActiveStudyCycleNumber(completedCycleNumber + 1);
+    }
+  };
+
   const createCycle = (name: string, description = '') => {
     setCycles((prev) => {
       const nextNumber = prev.length + 1;
@@ -342,6 +465,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           cycle_number: nextNumber,
           name: name.trim() || `Ciclo ${nextNumber}`,
           description,
+          is_unlocked: false,
+          is_completed: false,
           subjects: [],
         },
       ];
@@ -352,10 +477,12 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
     setCatalogNotebooks(INITIAL_NOTEBOOKS);
     setCycles(INITIAL_CYCLES_STATE);
+    setActiveStudyCycleNumberState(1);
     try {
       localStorage.removeItem(STORAGE_KEYS.SUBJECTS);
       localStorage.removeItem(STORAGE_KEYS.NOTEBOOKS);
       localStorage.removeItem(STORAGE_KEYS.CYCLES);
+      localStorage.removeItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM);
     } catch (e) {
       console.warn('Erro ao resetar storage:', e);
     }
@@ -367,6 +494,13 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         catalogSubjects,
         catalogNotebooks,
         cycles,
+        activeStudyCycleNumber,
+        setActiveStudyCycleNumber,
+        activeCycle,
+        activeCycleSubjects,
+        recordStudyTime,
+        recordQuestions,
+        unlockNextCycle,
         addCatalogSubject,
         updateCatalogSubject,
         deleteCatalogSubject,

@@ -121,6 +121,14 @@ export function StudyTimer({
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
+  // Atualiza duração padrão do bloco se a matéria selecionada mudar e o timer não estiver rodando
+  useEffect(() => {
+    if (!isRunning && currentSubject?.block_minutes) {
+      setSelectedMinutes(currentSubject.block_minutes);
+      setTimeLeft(currentSubject.block_minutes * 60);
+    }
+  }, [currentSubject?.id, currentSubject?.block_minutes, isRunning]);
+
   return (
     <div className="w-full rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl transition-all">
       {/* Header do Card */}
@@ -161,7 +169,7 @@ export function StudyTimer({
       <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border/80 bg-background-elevated/40 p-3">
         <div className="flex items-center gap-2.5">
           <span
-            className="h-3 w-3 rounded-full"
+            className="h-3 w-3 rounded-full shrink-0"
             style={{ backgroundColor: currentSubject?.color || '#8B5CF6' }}
           />
           <div>
@@ -175,20 +183,24 @@ export function StudyTimer({
         </div>
 
         {/* Dropdown de Matérias */}
-        <select
-          value={currentSubject?.id || ''}
-          onChange={(e) => {
-            const found = allSubjects.find((s) => s.id === e.target.value);
-            if (found) onSelectSubject(found);
-          }}
-          className="rounded-lg border border-border bg-background-card px-3 py-1.5 text-xs font-medium text-slate-200 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-        >
-          {allSubjects.map((s) => (
-            <option key={s.id} value={s.id} className="bg-background-card text-white">
-              {s.name} ({s.studied_minutes}/{s.allocated_minutes}m)
-            </option>
-          ))}
-        </select>
+        {allSubjects.length === 0 ? (
+          <span className="text-xs text-amber-400">Nenhuma matéria no ciclo</span>
+        ) : (
+          <select
+            value={currentSubject?.id || ''}
+            onChange={(e) => {
+              const found = allSubjects.find((s) => s.id === e.target.value);
+              if (found) onSelectSubject(found);
+            }}
+            className="rounded-lg border border-border bg-background-card px-3 py-1.5 text-xs font-medium text-slate-200 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+          >
+            {allSubjects.map((s) => (
+              <option key={s.id} value={s.id} className="bg-background-card text-white">
+                {s.name} ({s.studied_minutes}/{s.allocated_minutes}m)
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       {/* Duração do Bloco de Estudo */}

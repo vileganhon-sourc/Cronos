@@ -1,35 +1,56 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, CheckCircle2, HelpCircle } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
+import { useStudyContext } from '@/context/StudyContext';
 
 interface QuestionsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  subjects: CycleSubject[];
+  subjects?: CycleSubject[];
   selectedSubjectId?: string;
-  onSave: (subjectId: string, solved: number, correct: number, notes?: string) => void;
+  onSave?: (subjectId: string, solved: number, correct: number, notes?: string) => void;
 }
 
 export function QuestionsModal({
   isOpen,
   onClose,
-  subjects,
+  subjects: propSubjects,
   selectedSubjectId,
   onSave,
 }: QuestionsModalProps) {
-  const [subjectId, setSubjectId] = useState(selectedSubjectId || subjects[0]?.id || '');
+  const { activeCycleSubjects, activeStudyCycleNumber, recordQuestions } = useStudyContext();
+
+  const subjects = (propSubjects && propSubjects.length > 0) ? propSubjects : activeCycleSubjects;
+
+  const [subjectId, setSubjectId] = useState<string>('');
   const [solved, setSolved] = useState<number>(10);
   const [correct, setCorrect] = useState<number>(8);
   const [notes, setNotes] = useState<string>('');
+
+  // Sincroniza a matéria selecionada sempre que o modal abre ou a lista muda
+  useEffect(() => {
+    if (isOpen && subjects.length > 0) {
+      if (selectedSubjectId && subjects.some((s) => s.id === selectedSubjectId)) {
+        setSubjectId(selectedSubjectId);
+      } else if (!subjectId || !subjects.some((s) => s.id === subjectId)) {
+        setSubjectId(subjects[0].id);
+      }
+    }
+  }, [isOpen, selectedSubjectId, subjects, subjectId]);
 
   if (!isOpen) return null;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!subjectId) return;
-    onSave(subjectId, Number(solved), Number(correct), notes);
+
+    recordQuestions(activeStudyCycleNumber, subjectId, Number(solved), Number(correct));
+
+    if (onSave) {
+      onSave(subjectId, Number(solved), Number(correct), notes);
+    }
     onClose();
   };
 
@@ -57,17 +78,23 @@ export function QuestionsModal({
             <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Disciplina
             </label>
-            <select
-              value={subjectId}
-              onChange={(e) => setSubjectId(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-border bg-background/80 px-3 py-2 text-sm text-slate-200 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-            >
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id} className="bg-background-card">
-                  {s.name}
-                </option>
-              ))}
-            </select>
+            {subjects.length === 0 ? (
+              <div className="mt-1 rounded-xl border border-dashed border-border/80 bg-background/50 p-3 text-xs text-amber-400">
+                Nenhuma matéria cadastrada no ciclo atual. Adicione matérias em Configurar Ciclos.
+              </div>
+            ) : (
+              <select
+                value={subjectId}
+                onChange={(e) => setSubjectId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-border bg-background/80 px-3 py-2 text-sm text-slate-200 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                {subjects.map((s) => (
+                  <option key={s.id} value={s.id} className="bg-background-card">
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           {/* Quantidade de Questões e Acertos */}
@@ -145,7 +172,8 @@ export function QuestionsModal({
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-md shadow-primary/30 hover:bg-primary-hover active:scale-95"
+              disabled={!subjectId || subjects.length === 0}
+              className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow-md shadow-primary/30 hover:bg-primary-hover active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Salvar Registro
             </button>

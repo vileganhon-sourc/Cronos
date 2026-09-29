@@ -406,7 +406,7 @@ export default function CadernosPage() {
                                   <input
                                     type="text"
                                     value={editingNotebookName}
-                                    onChange={(e) => setEditNotebookName(e.target.value)}
+                                    onChange={(e) => setEditingNotebookName(e.target.value)}
                                     onKeyDown={(e) => {
                                       if (e.key === 'Enter') saveEditNotebook(nb.id);
                                       if (e.key === 'Escape') cancelEditNotebook();
@@ -715,8 +715,6 @@ export default function CadernosPage() {
       <QuestionsModal
         isOpen={isQuestionsModalOpen}
         onClose={() => setIsQuestionsModalOpen(false)}
-        subjects={[]}
-        onSave={() => {}}
       />
     </main>
   );

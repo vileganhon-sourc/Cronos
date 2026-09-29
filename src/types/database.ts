@@ -24,6 +24,8 @@ export interface CycleSubject {
   questions_solved: number;
   questions_correct: number;
   created_at: string;
+  blocks?: number;
+  block_minutes?: number;
 }
 
 export interface StudySession {
