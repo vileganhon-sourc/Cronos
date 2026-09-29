@@ -24,6 +24,7 @@ export default function Home() {
   } = useStudyContext();
 
   const [currentPointerId, setCurrentPointerId] = useState<string | null>(null);
+  const [selectedNotebookId, setSelectedNotebookId] = useState<string>('');
 
   // Configurações do Usuário
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
@@ -182,6 +183,8 @@ export default function Home() {
             currentSubject={currentSubject}
             allSubjects={activeCycleSubjects}
             onSelectSubject={(subject) => setCurrentPointerId(subject.id)}
+            selectedNotebookId={selectedNotebookId}
+            onSelectNotebook={setSelectedNotebookId}
             onCompleteBlock={handleCompleteBlock}
             soundEnabled={soundEnabled}
           />

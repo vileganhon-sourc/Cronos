@@ -190,6 +190,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const totalMins = sub.total_minutes || (sub.blocks * blockMins);
       return {
         id: sub.id,
+        code: sub.code,
         user_id: 'default-user',
         cycle_id: activeCycle.id,
         name: sub.name,

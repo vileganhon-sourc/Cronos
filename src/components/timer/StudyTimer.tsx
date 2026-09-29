@@ -1,117 +1,123 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Play, Pause, CheckCircle2, RotateCcw, Clock, Plus } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { Play, Pause, CheckCircle2, RotateCcw, Clock, BookOpen } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 import { soundEffects } from '@/lib/audio';
+import { useStudyContext } from '@/context/StudyContext';
+import { SevenSegmentTimer } from './SevenSegmentTimer';
 
 interface StudyTimerProps {
   currentSubject: CycleSubject | null;
   allSubjects: CycleSubject[];
   onSelectSubject: (subject: CycleSubject) => void;
-  onCompleteBlock: (durationSeconds: number, blocksCount: number, mode: 'countdown' | 'stopwatch') => void;
+  selectedNotebookId?: string;
+  onSelectNotebook?: (notebookId: string) => void;
+  onCompleteBlock: (
+    durationSeconds: number,
+    blocksCount: number,
+    mode: 'countdown' | 'stopwatch'
+  ) => void;
   soundEnabled: boolean;
 }
-
-type TimerMode = 'countdown' | 'stopwatch';
-
-const DURATION_PRESETS = [
-  { label: '15m (Padrão Ciclo)', minutes: 15 },
-  { label: '25m', minutes: 25 },
-  { label: '30m', minutes: 30 },
-  { label: '45m', minutes: 45 },
-  { label: '60m', minutes: 60 },
-];
 
 export function StudyTimer({
   currentSubject,
   allSubjects,
   onSelectSubject,
+  selectedNotebookId: propNotebookId,
+  onSelectNotebook,
   onCompleteBlock,
   soundEnabled,
 }: StudyTimerProps) {
-  const [mode, setMode] = useState<TimerMode>('countdown');
-  const [selectedMinutes, setSelectedMinutes] = useState<number>(15);
-  const [timeLeft, setTimeLeft] = useState<number>(15 * 60);
-  const [liquidSeconds, setLiquidSeconds] = useState<number>(0);
+  const { catalogNotebooks } = useStudyContext();
+
+  const blockMinutes = currentSubject?.block_minutes || 15;
+  const [timeLeft, setTimeLeft] = useState<number>(blockMinutes * 60);
   const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [internalNotebookId, setInternalNotebookId] = useState<string>('');
 
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const activeNotebookId = propNotebookId ?? internalNotebookId;
 
-  // Reseta o timer ao mudar preset de minutos ou matéria
-  const resetTimer = useCallback((newMinutes = selectedMinutes) => {
-    setIsRunning(false);
-    if (timerRef.current) clearInterval(timerRef.current);
-    setSelectedMinutes(newMinutes);
-    setTimeLeft(newMinutes * 60);
-    setLiquidSeconds(0);
-  }, [selectedMinutes]);
+  // Filtrar cadernos da matéria atualmente selecionada
+  const subjectNotebooks = useMemo(() => {
+    if (!currentSubject) return [];
+    const code =
+      currentSubject.code ||
+      currentSubject.name.match(/\(([A-Z]+)\)/)?.[1] ||
+      '';
+    return catalogNotebooks.filter((nb) => nb.subject_code === code);
+  }, [catalogNotebooks, currentSubject]);
 
-  // Altera a duração selecionada
-  const handleSelectPreset = (minutes: number) => {
-    setSelectedMinutes(minutes);
-    resetTimer(minutes);
-  };
-
-  // Alterna o modo (Countdown vs Stopwatch)
-  const handleToggleMode = (newMode: TimerMode) => {
-    setMode(newMode);
-    setIsRunning(false);
-    if (newMode === 'countdown') {
-      setTimeLeft(selectedMinutes * 60);
+  // Sincroniza o primeiro caderno da matéria selecionada
+  useEffect(() => {
+    if (subjectNotebooks.length > 0) {
+      const exists = subjectNotebooks.some((nb) => nb.id === activeNotebookId);
+      if (!exists) {
+        const firstId = subjectNotebooks[0].id;
+        setInternalNotebookId(firstId);
+        onSelectNotebook?.(firstId);
+      }
     } else {
-      setTimeLeft(0);
+      setInternalNotebookId('');
     }
-    setLiquidSeconds(0);
-  };
+  }, [subjectNotebooks, activeNotebookId, onSelectNotebook]);
+
+  // Atualiza duração padrão do bloco se a matéria mudar (NÃO depende de isRunning para não resetar no pause!)
+  useEffect(() => {
+    setIsRunning(false);
+    const mins = currentSubject?.block_minutes || 15;
+    setTimeLeft(mins * 60);
+  }, [currentSubject?.id, currentSubject?.block_minutes]);
 
   // Concluir bloco
   const handleComplete = useCallback(() => {
     setIsRunning(false);
-    if (timerRef.current) clearInterval(timerRef.current);
 
     if (soundEnabled) {
       soundEffects.playBlockComplete();
     }
 
-    const duration = mode === 'countdown' ? (selectedMinutes * 60 - timeLeft) || (selectedMinutes * 60) : timeLeft;
-    const blocksCount = Math.max(1, Math.round(duration / 900));
+    const totalSeconds = (currentSubject?.block_minutes || 15) * 60;
+    const studiedSeconds = Math.max(0, totalSeconds - timeLeft) || totalSeconds;
+    const blocksCount = currentSubject?.blocks || Math.max(1, Math.round(studiedSeconds / 900));
 
-    onCompleteBlock(duration > 0 ? duration : selectedMinutes * 60, blocksCount, mode);
-    resetTimer();
-  }, [mode, onCompleteBlock, resetTimer, selectedMinutes, soundEnabled, timeLeft]);
+    onCompleteBlock(studiedSeconds, blocksCount, 'countdown');
 
-  // Efeito do tick do cronômetro
+    // Reseta para o próximo bloco
+    setTimeLeft(totalSeconds);
+  }, [currentSubject?.block_minutes, currentSubject?.blocks, onCompleteBlock, soundEnabled, timeLeft]);
+
+  // Tick do cronômetro desacoplado para não recriar a cada segundo
+  const handleCompleteRef = useRef(handleComplete);
+  handleCompleteRef.current = handleComplete;
+
   useEffect(() => {
-    if (isRunning) {
-      timerRef.current = setInterval(() => {
-        setLiquidSeconds((prev) => prev + 1);
+    if (!isRunning) return;
 
-        if (mode === 'countdown') {
-          setTimeLeft((prev) => {
-            if (prev <= 1) {
-              // Chegou a zero!
-              handleComplete();
-              return 0;
-            }
-            return prev - 1;
-          });
-        } else {
-          setTimeLeft((prev) => prev + 1);
+    const interval = setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          handleCompleteRef.current();
+          return 0;
         }
-      }, 1000);
-    } else if (timerRef.current) {
-      clearInterval(timerRef.current);
-    }
+        return prev - 1;
+      });
+    }, 1000);
 
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [isRunning, mode, handleComplete]);
+    return () => clearInterval(interval);
+  }, [isRunning]);
 
-  // Adicionar minutos rápidos
-  const addMinutes = (extraMinutes: number) => {
-    setTimeLeft((prev) => prev + extraMinutes * 60);
+  // Alterna Iniciar / Pausar Cronômetro
+  const handleToggleTimer = () => {
+    setIsRunning((prev) => !prev);
+  };
+
+  // Reiniciar Cronômetro
+  const handleRestartTimer = () => {
+    setIsRunning(false);
+    const mins = currentSubject?.block_minutes || 15;
+    setTimeLeft(mins * 60);
   };
 
   // Formata MM:SS
@@ -121,141 +127,93 @@ export function StudyTimer({
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
-  // Atualiza duração padrão do bloco se a matéria selecionada mudar e o timer não estiver rodando
-  useEffect(() => {
-    if (!isRunning && currentSubject?.block_minutes) {
-      setSelectedMinutes(currentSubject.block_minutes);
-      setTimeLeft(currentSubject.block_minutes * 60);
-    }
-  }, [currentSubject?.id, currentSubject?.block_minutes, isRunning]);
-
   return (
     <div className="w-full rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl transition-all">
       {/* Header do Card */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
+      <div className="flex items-center justify-between border-b border-border/60 pb-4">
         <div className="flex items-center gap-2">
           <Clock className="h-5 w-5 text-primary-light" />
           <h2 className="text-sm sm:text-base font-semibold tracking-wide text-slate-100 uppercase">
-            Cronômetro de Estudo Líquido
+            Cronômetro
           </h2>
         </div>
-
-        {/* Alternador de Modo */}
-        <div className="flex rounded-lg border border-border bg-background/80 p-0.5 text-xs font-medium">
-          <button
-            onClick={() => handleToggleMode('countdown')}
-            className={`rounded-md px-3 py-1.5 transition ${
-              mode === 'countdown'
-                ? 'bg-primary text-white shadow'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Regressivo (Blocos)
-          </button>
-          <button
-            onClick={() => handleToggleMode('stopwatch')}
-            className={`rounded-md px-3 py-1.5 transition ${
-              mode === 'stopwatch'
-                ? 'bg-primary text-white shadow'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Livre (Stopwatch)
-          </button>
-        </div>
       </div>
 
-      {/* Seletor de Matéria em Estudo */}
-      <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border/80 bg-background-elevated/40 p-3">
-        <div className="flex items-center gap-2.5">
-          <span
-            className="h-3 w-3 rounded-full shrink-0"
-            style={{ backgroundColor: currentSubject?.color || '#8B5CF6' }}
-          />
-          <div>
-            <p className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">
+      {/* Seletor de Matéria e Caderno em Estudo */}
+      <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {/* Coluna 1: Matéria em Estudo */}
+        <div className="rounded-xl border border-border/80 bg-background-elevated/40 p-3 flex flex-col justify-between">
+          <div className="flex items-center gap-2 mb-2">
+            <span
+              className="h-2.5 w-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: currentSubject?.color || '#8B5CF6' }}
+            />
+            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
               Matéria em Estudo
-            </p>
-            <p className="text-sm font-semibold text-slate-100">
-              {currentSubject ? currentSubject.name : 'Nenhuma matéria selecionada'}
-            </p>
+            </span>
           </div>
+
+          {allSubjects.length === 0 ? (
+            <span className="text-xs text-amber-400">Nenhuma matéria no ciclo</span>
+          ) : (
+            <select
+              value={currentSubject?.id || ''}
+              onChange={(e) => {
+                const found = allSubjects.find((s) => s.id === e.target.value);
+                if (found) onSelectSubject(found);
+              }}
+              className="w-full rounded-lg border border-border bg-background-card px-3 py-2 text-xs font-semibold text-white focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            >
+              {allSubjects.map((s) => (
+                <option key={s.id} value={s.id} className="bg-background-card text-white">
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
-        {/* Dropdown de Matérias */}
-        {allSubjects.length === 0 ? (
-          <span className="text-xs text-amber-400">Nenhuma matéria no ciclo</span>
-        ) : (
-          <select
-            value={currentSubject?.id || ''}
-            onChange={(e) => {
-              const found = allSubjects.find((s) => s.id === e.target.value);
-              if (found) onSelectSubject(found);
-            }}
-            className="rounded-lg border border-border bg-background-card px-3 py-1.5 text-xs font-medium text-slate-200 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-          >
-            {allSubjects.map((s) => (
-              <option key={s.id} value={s.id} className="bg-background-card text-white">
-                {s.name} ({s.studied_minutes}/{s.allocated_minutes}m)
-              </option>
-            ))}
-          </select>
-        )}
+        {/* Coluna 2: Caderno em Estudo */}
+        <div className="rounded-xl border border-border/80 bg-background-elevated/40 p-3 flex flex-col justify-between">
+          <div className="flex items-center gap-2 mb-2">
+            <BookOpen className="h-3.5 w-3.5 text-primary-light" />
+            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+              Caderno em Estudo
+            </span>
+          </div>
+
+          {subjectNotebooks.length === 0 ? (
+            <span className="text-xs text-slate-500 py-2">Nenhum caderno cadastrado</span>
+          ) : (
+            <select
+              value={activeNotebookId}
+              onChange={(e) => {
+                setInternalNotebookId(e.target.value);
+                onSelectNotebook?.(e.target.value);
+              }}
+              className="w-full rounded-lg border border-border bg-background-card px-3 py-2 text-xs font-semibold text-white focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary truncate"
+            >
+              {subjectNotebooks.map((nb) => (
+                <option key={nb.id} value={nb.id} className="bg-background-card text-white">
+                  CA{String(nb.display_order).padStart(2, '0')} - {nb.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
       </div>
 
-      {/* Duração do Bloco de Estudo */}
-      {mode === 'countdown' && (
-        <div className="mt-4">
-          <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
-            <span>Duração do Bloco de Estudo:</span>
-            <span className="font-semibold text-primary-light">{selectedMinutes} min</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {DURATION_PRESETS.map((preset) => (
-              <button
-                key={preset.minutes}
-                onClick={() => handleSelectPreset(preset.minutes)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                  selectedMinutes === preset.minutes
-                    ? 'border-primary bg-primary/20 text-primary-light font-semibold shadow-[0_0_10px_rgba(139,92,246,0.2)]'
-                    : 'border-border bg-background/50 text-slate-400 hover:border-border-hover hover:text-slate-200'
-                }`}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Display Central do Timer */}
-      <div className="mt-5 rounded-2xl border border-border/80 bg-background/90 p-6 text-center shadow-inner">
-        <p className="text-[11px] font-semibold uppercase tracking-widest text-primary-light/80">
-          {mode === 'countdown'
-            ? `Timer Regressivo - Bloco de ${selectedMinutes} Min`
-            : 'Cronômetro Livre'}
-        </p>
-
-        {/* Dígitos Grandes */}
-        <div className="my-3 font-mono text-5xl sm:text-6xl font-bold tracking-tight text-white drop-shadow-[0_0_20px_rgba(255,255,255,0.15)]">
-          {formatTime(timeLeft)}
-        </div>
-
-        {/* Sub-contador de Horas Líquidas */}
-        <div className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
-          <Clock className="h-3.5 w-3.5 text-slate-500" />
-          <span>
-            Horas líquidas acumuladas neste bloco:{' '}
-            <strong className="font-mono text-slate-200">{formatTime(liquidSeconds)}</strong>
-          </span>
-        </div>
+      {/* Display Central do Timer (LED 7-Segmentos Laranja com Fundo Preto) */}
+      <div className="mt-5 rounded-2xl border border-border/80 bg-black p-4 sm:p-5 flex items-center justify-center shadow-[inset_0_2px_15px_rgba(0,0,0,0.9)]">
+        <SevenSegmentTimer value={formatTime(timeLeft)} />
       </div>
 
       {/* Ações Primárias */}
-      <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+        {/* 1. Iniciar / Pausar Cronômetro */}
         <button
-          onClick={() => setIsRunning(!isRunning)}
-          className={`flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold text-white shadow-lg transition active:scale-[0.98] ${
+          onClick={handleToggleTimer}
+          className={`flex items-center justify-center gap-2 rounded-xl py-3 px-3 text-xs sm:text-sm font-bold text-white shadow-lg transition active:scale-[0.98] ${
             isRunning
               ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
               : 'bg-primary hover:bg-primary-hover shadow-primary/30'
@@ -263,55 +221,33 @@ export function StudyTimer({
         >
           {isRunning ? (
             <>
-              <Pause className="h-5 w-5 fill-current" />
+              <Pause className="h-4 w-4 fill-current" />
               <span>Pausar Cronômetro</span>
             </>
           ) : (
             <>
-              <Play className="h-5 w-5 fill-current" />
+              <Play className="h-4 w-4 fill-current" />
               <span>Iniciar Cronômetro</span>
             </>
           )}
         </button>
 
+        {/* 2. Reiniciar Cronômetro */}
+        <button
+          onClick={handleRestartTimer}
+          className="flex items-center justify-center gap-2 rounded-xl border border-border bg-background/80 py-3 px-3 text-xs sm:text-sm font-bold text-slate-300 shadow-md transition hover:border-border-hover hover:bg-background-elevated hover:text-white active:scale-[0.98]"
+        >
+          <RotateCcw className="h-4 w-4" />
+          <span>Reiniciar Cronômetro</span>
+        </button>
+
+        {/* 3. Concluir Bloco */}
         <button
           onClick={handleComplete}
-          className="flex items-center justify-center gap-2 rounded-xl bg-success py-3.5 text-sm font-bold text-white shadow-lg shadow-success/25 transition hover:bg-success-hover active:scale-[0.98]"
+          className="flex items-center justify-center gap-2 rounded-xl bg-success py-3 px-3 text-xs sm:text-sm font-bold text-white shadow-lg shadow-success/25 transition hover:bg-success-hover active:scale-[0.98]"
         >
-          <CheckCircle2 className="h-5 w-5" />
+          <CheckCircle2 className="h-4 w-4" />
           <span>Concluir Bloco</span>
-        </button>
-      </div>
-
-      {/* Controles Auxiliares */}
-      <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3 text-xs">
-        <div className="flex items-center gap-2">
-          {mode === 'countdown' && (
-            <>
-              <button
-                onClick={() => addMinutes(1)}
-                className="flex items-center gap-1 rounded-md border border-border bg-background/60 px-2.5 py-1 text-slate-300 transition hover:border-border-hover hover:text-white"
-              >
-                <Plus className="h-3 w-3" />
-                <span>1 min</span>
-              </button>
-              <button
-                onClick={() => addMinutes(5)}
-                className="flex items-center gap-1 rounded-md border border-border bg-background/60 px-2.5 py-1 text-slate-300 transition hover:border-border-hover hover:text-white"
-              >
-                <Plus className="h-3 w-3" />
-                <span>5 min</span>
-              </button>
-            </>
-          )}
-        </div>
-
-        <button
-          onClick={() => resetTimer()}
-          className="flex items-center gap-1.5 text-slate-400 transition hover:text-slate-200"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          <span>Zerar Bloco</span>
         </button>
       </div>
     </div>

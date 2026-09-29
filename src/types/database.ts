@@ -12,6 +12,7 @@ export interface StudyCycle {
 
 export interface CycleSubject {
   id: string;
+  code?: string;
   user_id: string;
   cycle_id: string;
   name: string;
