@@ -217,7 +217,7 @@ export default function Home() {
   };
 
   return (
-    <main className="min-h-screen bg-background pb-16">
+    <main className="min-h-screen bg-background pb-28 sm:pb-16">
       {/* Top Navbar */}
       <Navbar
         soundEnabled={soundEnabled}

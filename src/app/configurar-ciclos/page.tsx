@@ -119,7 +119,7 @@ export default function ConfigurarCiclosPage() {
   };
 
   return (
-    <main className="min-h-screen bg-background pb-20">
+    <main className="min-h-screen bg-background pb-28 sm:pb-20">
       {/* Navbar Superior */}
       <Navbar
         soundEnabled={soundEnabled}

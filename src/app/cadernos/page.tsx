@@ -188,7 +188,7 @@ export default function CadernosPage() {
   const visibleSubjects = catalogSubjects;
 
   return (
-    <main className="min-h-screen bg-background pb-20">
+    <main className="min-h-screen bg-background pb-28 sm:pb-20">
       {/* Navbar Superior */}
       <Navbar
         soundEnabled={soundEnabled}
