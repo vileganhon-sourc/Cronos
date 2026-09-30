@@ -32,7 +32,7 @@ export function QuestionsModal({
     activeCycleSubjects,
     activeStudyCycleNumber,
     catalogNotebooks,
-    recordQuestions,
+    addQuestionRecord,
   } = useStudyContext();
 
   const subjects = propSubjects && propSubjects.length > 0 ? propSubjects : activeCycleSubjects;
@@ -83,7 +83,21 @@ export function QuestionsModal({
     if (!solved || isNaN(sNum) || sNum <= 0) return;
     if (correct === '' || isNaN(cNum) || cNum < 0) return;
 
-    recordQuestions(activeStudyCycleNumber, subjectId, sNum, cNum, notebookId || undefined);
+    const sCode = subjectCode || selectedSubject?.code || 'GERAL';
+    const sName = selectedSubject?.name || sCode;
+    const nb = catalogNotebooks.find((n) => n.id === notebookId);
+
+    addQuestionRecord({
+      cycle_number: activeStudyCycleNumber,
+      subject_id: subjectId,
+      subject_code: sCode,
+      subject_name: sName,
+      notebook_id: notebookId || undefined,
+      notebook_name: nb ? nb.name : undefined,
+      solved: sNum,
+      correct: cNum,
+      notes: notes.trim() || undefined,
+    });
 
     if (onSave) {
       onSave(subjectId, sNum, cNum, notes, notebookId || undefined);

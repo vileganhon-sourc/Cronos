@@ -187,8 +187,7 @@ export default function Home() {
     notes?: string,
     notebookId?: string
   ) => {
-    recordQuestions(activeStudyCycleNumber, subjectId, solved, correct, notebookId);
-
+    // QuestionsModal já chama addQuestionRecord, mantendo StudyContext sincronizado
     if (activeCycle) {
       (async () => {
         try {

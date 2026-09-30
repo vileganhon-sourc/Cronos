@@ -752,31 +752,22 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         (sum, nb) => sum + (nb.questions_count || 0),
         0
       );
-      const nbSolved = subjectNbs.reduce(
-        (sum, nb) => sum + (nb.questions_solved || 0),
-        0
-      );
-      const nbCorrect = subjectNbs.reduce(
-        (sum, nb) => sum + (nb.questions_correct || 0),
-        0
-      );
 
-      const cycleSolved = cycles.reduce((acc, c) => {
-        const match = c.subjects.find((s) => s.code?.toUpperCase() === sCode);
-        return acc + (match?.questions_solved || 0);
-      }, 0);
-      const cycleCorrect = cycles.reduce((acc, c) => {
-        const match = c.subjects.find((s) => s.code?.toUpperCase() === sCode);
-        return acc + (match?.questions_correct || 0);
-      }, 0);
+      // Registros reais de questões em questionRecords
+      const qrMatches = questionRecords.filter(
+        (r) => r.subject_code?.toUpperCase() === sCode
+      );
+      const qrSolved = qrMatches.reduce((sum, r) => sum + (r.solved || 0), 0);
+      const qrCorrect = qrMatches.reduce((sum, r) => sum + (r.correct || 0), 0);
 
-      const solved = nbSolved > 0 ? nbSolved : cycleSolved;
-      const correct = nbSolved > 0 ? nbCorrect : cycleCorrect;
+      // Total sempre fiel à lista questionRecords ativa
+      const solved = qrSolved;
+      const correct = qrCorrect;
       const percentage = solved > 0 ? Math.round((correct / solved) * 100) : 0;
 
       return { solved, correct, totalQuestions, percentage };
     },
-    [catalogNotebooks, cycles]
+    [catalogNotebooks, questionRecords]
   );
 
   const unlockNextCycle = (completedCycleNumber: number) => {

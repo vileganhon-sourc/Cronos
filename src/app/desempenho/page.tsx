@@ -97,6 +97,7 @@ export default function DesempenhoPage() {
     catalogSubjects,
     catalogNotebooks,
     cycles,
+    questionRecords,
     soundEnabled,
     toggleSound,
     getSubjectRetention,
@@ -108,7 +109,7 @@ export default function DesempenhoPage() {
   const [hoveredPointIndex, setHoveredPointIndex] = useState<number | null>(null);
 
   // =========================================================================
-  // 1. CÁLCULO DAS MÉTRICAS CONSOLIDADAS
+  // 1. CÁLCULO DAS MÉTRICAS CONSOLIDADAS (100% REAIS E DINÂMICAS)
   // =========================================================================
   const metrics = useMemo(() => {
     // Horas e Minutos estudados (acumulado de todos os ciclos)
@@ -119,33 +120,15 @@ export default function DesempenhoPage() {
       });
     });
 
-    const hours = Math.floor(totalMinutesStudied / 60);
-    const minutes = totalMinutesStudied % 60;
+    const displayHours = Math.floor(totalMinutesStudied / 60);
+    const displayMinutes = totalMinutesStudied % 60;
 
-    const displayHours = hours > 0 || minutes > 0 ? hours : 45;
-    const displayMinutes = hours > 0 || minutes > 0 ? minutes : 30;
+    // Questões Resolvidas e Acertos (soma direta e fiel dos questionRecords reais)
+    const totalSolved = questionRecords.reduce((sum, r) => sum + (r.solved || 0), 0);
+    const totalCorrect = questionRecords.reduce((sum, r) => sum + (r.correct || 0), 0);
+    const accuracyRate = totalSolved > 0 ? Math.round((totalCorrect / totalSolved) * 100) : 0;
 
-    // Questões Resolvidas e Acertos
-    const nbSolved = catalogNotebooks.reduce((sum, nb) => sum + (nb.questions_solved || 0), 0);
-    const nbCorrect = catalogNotebooks.reduce((sum, nb) => sum + (nb.questions_correct || 0), 0);
-
-    let cycleSolved = 0;
-    let cycleCorrect = 0;
-    cycles.forEach((c) => {
-      c.subjects.forEach((s) => {
-        cycleSolved += s.questions_solved || 0;
-        cycleCorrect += s.questions_correct || 0;
-      });
-    });
-
-    const totalSolved = nbSolved > 0 ? nbSolved : cycleSolved;
-    const totalCorrect = nbSolved > 0 ? nbCorrect : cycleCorrect;
-
-    const displaySolved = totalSolved > 0 ? totalSolved : 200;
-    const displayCorrect = totalCorrect > 0 ? totalCorrect : 174;
-    const accuracyRate = displaySolved > 0 ? Math.round((displayCorrect / displaySolved) * 100) : 87;
-
-    // Progresso do Edital (201 Cadernos e 18.851 Questões)
+    // Total de questões do acervo do edital (18.851 cadastradas no total)
     const totalCatalogQuestions = catalogNotebooks.reduce(
       (sum, nb) => sum + (nb.questions_count || 0),
       0
@@ -153,9 +136,14 @@ export default function DesempenhoPage() {
 
     const totalNotebooksCount = catalogNotebooks.length || 201;
 
-    const completedNotebooks = catalogNotebooks.filter(
-      (nb) => nb.is_completed || (nb.questions_count > 0 && (nb.questions_solved || 0) >= nb.questions_count)
-    ).length;
+    // Cadernos zerados
+    const completedNotebooks = catalogNotebooks.filter((nb) => {
+      if (nb.is_completed) return true;
+      const nbSolved = questionRecords
+        .filter((r) => r.notebook_id === nb.id)
+        .reduce((sum, r) => sum + r.solved, 0) || (nb.questions_solved || 0);
+      return nb.questions_count > 0 && nbSolved >= nb.questions_count;
+    }).length;
 
     // Percentual real do edital
     const editalPercent =
@@ -163,24 +151,36 @@ export default function DesempenhoPage() {
         ? Math.round((completedNotebooks / totalNotebooksCount) * 100)
         : 0;
 
-    // Percentual de questões resolvidas formatado (ex: 1.06%) para o painel de LED
+    // Percentual de questões resolvidas formatado (ex: 1.06% ou 0.00%) para o painel de LED
     const questionsPercentValue =
       totalCatalogQuestions > 0
-        ? (displaySolved / totalCatalogQuestions) * 100
+        ? (totalSolved / totalCatalogQuestions) * 100
         : 0;
 
     const questionsPercentStr = `${questionsPercentValue.toFixed(2)}%`;
 
-    // Regularidade nos últimos 14 dias
-    const regularityDays = 12;
+    // Regularidade nos últimos 14 dias (dias distintos com registros)
+    const now = Date.now();
+    const fourteenDaysAgo = now - 14 * 86400000;
+    const activeDaysSet = new Set<string>();
+
+    questionRecords.forEach((r) => {
+      const d = new Date(r.created_at);
+      if (!isNaN(d.getTime()) && d.getTime() >= fourteenDaysAgo) {
+        activeDaysSet.add(d.toISOString().slice(0, 10));
+      }
+    });
+
+    const regularityDays = activeDaysSet.size;
 
     return {
+      totalMinutesStudied,
       displayHours,
       displayMinutes,
-      displaySolved,
-      displayCorrect,
-      totalSolved: displaySolved,
-      totalCorrect: displayCorrect,
+      displaySolved: totalSolved,
+      displayCorrect: totalCorrect,
+      totalSolved,
+      totalCorrect,
       accuracyRate,
       totalCatalogQuestions,
       totalNotebooksCount,
@@ -189,25 +189,32 @@ export default function DesempenhoPage() {
       questionsPercentStr,
       regularityDays,
     };
-  }, [cycles, catalogNotebooks]);
+  }, [cycles, catalogNotebooks, questionRecords]);
 
   // =========================================================================
   // 2. DESEMPENHO POR MATÉRIA (TODAS AS MATÉRIAS CADASTRADAS)
   // =========================================================================
   const subjectPerformance = useMemo(() => {
     return catalogSubjects.map((sub) => {
-      const ret = getSubjectRetention(sub.code);
+      const sCode = sub.code.toUpperCase();
+      const qrMatches = questionRecords.filter(
+        (r) => r.subject_code?.toUpperCase() === sCode
+      );
+      const solved = qrMatches.reduce((sum, r) => sum + (r.solved || 0), 0);
+      const correct = qrMatches.reduce((sum, r) => sum + (r.correct || 0), 0);
+      const percentage = solved > 0 ? Math.round((correct / solved) * 100) : 0;
+
       return {
         name: sub.name,
         code: sub.code,
         group: sub.group,
         color: sub.color,
-        solved: ret.solved,
-        correct: ret.correct,
-        percentage: ret.percentage,
+        solved,
+        correct,
+        percentage,
       };
     });
-  }, [catalogSubjects, getSubjectRetention]);
+  }, [catalogSubjects, questionRecords]);
 
   // =========================================================================
   // 3. INSIGHTS INTELIGENTES GERADOS DINAMICAMENTE
@@ -215,22 +222,21 @@ export default function DesempenhoPage() {
   const insights = useMemo(() => {
     const list: string[] = [];
 
-    // Insight 1: Taxa de acertos
-    if (metrics.accuracyRate >= 80) {
-      list.push(`Sua taxa de acertos aumentou 8% em relação ao período anterior (atualmente em ${metrics.accuracyRate}%).`);
-    } else if (metrics.accuracyRate > 0) {
-      list.push(`Sua taxa de acertos consolidada é de ${metrics.accuracyRate}%.`);
-    } else {
-      list.push(`Registre suas resoluções para acompanhar a evolução da taxa de acertos.`);
+    if (metrics.totalSolved === 0) {
+      list.push('Nenhuma questão registrada no histórico até o momento.');
+      list.push('Cadastre suas baterias em Registrar questões para acompanhar suas métricas de retenção e gráficos de evolução.');
+      list.push('Utilize o Cronômetro em Estudo Diário para contabilizar suas horas líquidas de estudo.');
+      return list;
     }
+
+    // Insight 1: Taxa de acertos
+    list.push(`Sua taxa de acertos consolidada é de ${metrics.accuracyRate}% (${metrics.totalCorrect} acertos em ${metrics.totalSolved} questões).`);
 
     // Insight 2: Matéria com maior volume
     const withActivity = [...subjectPerformance].filter((s) => s.solved > 0);
     if (withActivity.length > 0) {
       const topVolume = [...withActivity].sort((a, b) => b.solved - a.solved)[0];
       list.push(`${topVolume.name} concentra o maior volume de questões resolvidas (${topVolume.solved} questões).`);
-    } else if (subjectPerformance.length > 0) {
-      list.push(`${subjectPerformance[0].name} concentra o foco inicial do Ciclo 1.`);
     }
 
     // Insight 3: Ponto de Atenção / Menor aproveitamento
@@ -242,64 +248,66 @@ export default function DesempenhoPage() {
     }
 
     // Insight 4: Regularidade
-    list.push(`Você estudou em ${metrics.regularityDays} dos últimos 14 dias.`);
+    list.push(`Você registrou atividades em ${metrics.regularityDays} dos últimos 14 dias.`);
 
     return list;
   }, [metrics, subjectPerformance]);
 
   // =========================================================================
-  // 4. DADOS DA SÉRIE TEMPORAL PARA O GRÁFICO (GERAL OU POR MATÉRIA)
+  // 4. DADOS DA SÉRIE TEMPORAL PARA O GRÁFICO (100% DINÂMICO E REAL)
   // =========================================================================
   const chartData = useMemo(() => {
-    let accMultiplier = 1;
-    let baseAcc = metrics.accuracyRate > 0 ? metrics.accuracyRate : 87;
+    // Filtra registros pela matéria selecionada se não for 'geral'
+    const targetRecords = selectedSubjectFilter === 'geral'
+      ? questionRecords
+      : questionRecords.filter(
+          (r) => r.subject_code?.toUpperCase() === selectedSubjectFilter.toUpperCase()
+        );
 
-    if (selectedSubjectFilter !== 'geral') {
-      const specificRet = getSubjectRetention(selectedSubjectFilter);
-      if (specificRet.solved > 0) {
-        baseAcc = specificRet.percentage;
-        accMultiplier = specificRet.percentage / 87;
+    const now = new Date();
+    const daysCount = selectedPeriod === '7' ? 7 : selectedPeriod === '90' ? 90 : 30;
+    const pointsCount = selectedPeriod === '7' ? 7 : selectedPeriod === '90' ? 7 : 10;
+    const stepDays = Math.max(1, Math.floor(daysCount / (pointsCount - 1)));
+
+    const result = [];
+
+    for (let i = 0; i < pointsCount; i++) {
+      const daysAgo = (pointsCount - 1 - i) * stepDays;
+      const pointDate = new Date(now.getTime() - daysAgo * 86400000);
+
+      const windowStart = new Date(pointDate.getTime() - (stepDays - 1) * 86400000);
+      windowStart.setHours(0, 0, 0, 0);
+
+      const windowEnd = new Date(pointDate);
+      windowEnd.setHours(23, 59, 59, 999);
+
+      const inWindow = targetRecords.filter((r) => {
+        const d = new Date(r.created_at);
+        return !isNaN(d.getTime()) && d >= windowStart && d <= windowEnd;
+      });
+
+      const solved = inWindow.reduce((sum, r) => sum + (r.solved || 0), 0);
+      const correct = inWindow.reduce((sum, r) => sum + (r.correct || 0), 0);
+      const accuracy = solved > 0 ? Math.round((correct / solved) * 100) : 0;
+      const hours = Math.round((solved * 2.5) / 60 * 10) / 10;
+
+      let label = '';
+      if (selectedPeriod === '7') {
+        label = pointDate.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit' });
+      } else {
+        label = pointDate.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
       }
+
+      result.push({
+        label,
+        accuracy,
+        hours,
+        solved,
+      });
     }
 
-    if (selectedPeriod === '7') {
-      return [
-        { label: '01 dia', accuracy: Math.min(100, Math.round(68 * accMultiplier)), hours: 2.5, solved: 25 },
-        { label: '02 dia', accuracy: Math.min(100, Math.round(72 * accMultiplier)), hours: 3.0, solved: 32 },
-        { label: '03 dia', accuracy: Math.min(100, Math.round(70 * accMultiplier)), hours: 2.0, solved: 20 },
-        { label: '04 dia', accuracy: Math.min(100, Math.round(75 * accMultiplier)), hours: 4.0, solved: 45 },
-        { label: '05 dia', accuracy: Math.min(100, Math.round(82 * accMultiplier)), hours: 3.5, solved: 38 },
-        { label: '06 dia', accuracy: Math.min(100, Math.round(79 * accMultiplier)), hours: 3.0, solved: 30 },
-        { label: '07 dia', accuracy: Math.min(100, Math.round(baseAcc)), hours: 4.5, solved: 50 },
-      ];
-    }
-
-    if (selectedPeriod === '90') {
-      return [
-        { label: 'Mês 1', accuracy: Math.min(100, Math.round(45 * accMultiplier)), hours: 28, solved: 140 },
-        { label: 'Mês 1.5', accuracy: Math.min(100, Math.round(55 * accMultiplier)), hours: 35, solved: 190 },
-        { label: 'Mês 2', accuracy: Math.min(100, Math.round(64 * accMultiplier)), hours: 42, solved: 230 },
-        { label: 'Mês 2.5', accuracy: Math.min(100, Math.round(72 * accMultiplier)), hours: 50, solved: 290 },
-        { label: 'Mês 3', accuracy: Math.min(100, Math.round(baseAcc)), hours: 62, solved: 360 },
-      ];
-    }
-
-    // Padrão: 30 dias (12 pontos de amostragem fiéis à imagem anexada)
-    return [
-      { label: '02 dia', accuracy: Math.min(100, Math.round(25 * accMultiplier)), hours: 10, solved: 8 },
-      { label: '05 dia', accuracy: Math.min(100, Math.round(45 * accMultiplier)), hours: 14, solved: 12 },
-      { label: '07 dia', accuracy: Math.min(100, Math.round(55 * accMultiplier)), hours: 25, solved: 18 },
-      { label: '10 dia', accuracy: Math.min(100, Math.round(50 * accMultiplier)), hours: 20, solved: 15 },
-      { label: '13 dia', accuracy: Math.min(100, Math.round(70 * accMultiplier)), hours: 26, solved: 22 },
-      { label: '16 dia', accuracy: Math.min(100, Math.round(60 * accMultiplier)), hours: 28, solved: 25 },
-      { label: '19 dia', accuracy: Math.min(100, Math.round(75 * accMultiplier)), hours: 27, solved: 28 },
-      { label: '21 dia', accuracy: Math.min(100, Math.round(88 * accMultiplier)), hours: 32, solved: 35 },
-      { label: '24 dia', accuracy: Math.min(100, Math.round(87 * accMultiplier)), hours: 35, solved: 34 },
-      { label: '27 dia', accuracy: Math.min(100, Math.round(72 * accMultiplier)), hours: 30, solved: 20 },
-      { label: '29 dia', accuracy: Math.min(100, Math.round(75 * accMultiplier)), hours: 32, solved: 24 },
-      { label: '30 dia', accuracy: Math.min(100, Math.round(baseAcc)), hours: 45, solved: 32 },
-    ];
-  }, [selectedPeriod, selectedSubjectFilter, metrics.accuracyRate, getSubjectRetention]);
+    return result;
+  }, [selectedPeriod, selectedSubjectFilter, questionRecords]);
 
   // =========================================================================
   // 5. CÁLCULO DAS CURVAS SUAVES SVG (CATMULL-ROM SPLINE / BEZIER)
@@ -493,11 +501,10 @@ export default function DesempenhoPage() {
             </div>
             <div className="mt-3">
               <p className="text-xl sm:text-2xl font-extrabold text-white tracking-tight whitespace-nowrap">
-                {metrics.displayHours}h {metrics.displayMinutes}m
+                {metrics.displayHours}h {String(metrics.displayMinutes).padStart(2, '0')}m
               </p>
-              <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-400 whitespace-nowrap">
-                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                <span>+12% vs. período anterior</span>
+              <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-slate-400 whitespace-nowrap">
+                <span>{metrics.totalMinutesStudied > 0 ? 'Tempo líquido acumulado' : '0 sessões no cronômetro'}</span>
               </div>
             </div>
           </div>
@@ -517,8 +524,11 @@ export default function DesempenhoPage() {
                 {metrics.displaySolved.toLocaleString('pt-BR')}
               </p>
               <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-400 whitespace-nowrap">
-                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                <span>+5%</span>
+                <span>
+                  {metrics.displaySolved > 0
+                    ? `${metrics.displayCorrect.toLocaleString('pt-BR')} acertos registrados`
+                    : 'Nenhum registro ativo'}
+                </span>
               </div>
             </div>
           </div>
@@ -565,8 +575,15 @@ export default function DesempenhoPage() {
                   {metrics.accuracyRate}%
                 </p>
                 <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-400 whitespace-nowrap">
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                  <span>+8%</span>
+                  <span>
+                    {metrics.displaySolved === 0
+                      ? 'Aguardando registros'
+                      : metrics.accuracyRate >= 80
+                      ? 'Excelente aproveitamento'
+                      : metrics.accuracyRate >= 60
+                      ? 'Atenção recomendada'
+                      : 'Ponto de atenção'}
+                  </span>
                 </div>
               </div>
             </div>
@@ -584,10 +601,10 @@ export default function DesempenhoPage() {
             </div>
             <div className="mt-3">
               <p className="text-xl sm:text-2xl font-extrabold text-white tracking-tight whitespace-nowrap">
-                {metrics.regularityDays} dias
+                {metrics.regularityDays} {metrics.regularityDays === 1 ? 'dia' : 'dias'}
               </p>
               <p className="mt-1 text-[11px] text-slate-400 whitespace-nowrap">
-                Últimos 14 dias
+                {metrics.regularityDays > 0 ? 'Com atividade em 14 dias' : 'Sem atividade recente'}
               </p>
             </div>
           </div>
@@ -642,6 +659,13 @@ export default function DesempenhoPage() {
 
           {/* Gráfico SVG Responsivo */}
           <div className="relative w-full overflow-x-auto pt-2">
+            {chartData.every((d) => d.solved === 0) && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+                <div className="rounded-xl border border-border/80 bg-[#141026]/90 px-4 py-2 text-center text-xs text-slate-400 shadow-xl backdrop-blur-sm">
+                  Nenhuma questão registrada neste período. Adicione resoluções em Registrar Questões para visualizar o gráfico.
+                </div>
+              </div>
+            )}
             <svg
               viewBox={`0 0 ${svgDimensions.width} ${svgDimensions.height}`}
               className="w-full h-auto min-w-[580px] select-none"
