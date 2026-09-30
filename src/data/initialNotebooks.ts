@@ -5,6 +5,9 @@ export interface NotebookItem {
   topics: string;
   questions_count: number;
   display_order: number;
+  questions_solved?: number;
+  questions_correct?: number;
+  is_completed?: boolean;
 }
 
 export const INITIAL_NOTEBOOKS: NotebookItem[] = [

@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { Navbar } from '@/components/layout/Navbar';
 import { QuestionsModal } from '@/components/modals/QuestionsModal';
+import { RetentionBadge } from '@/components/ui/RetentionBadge';
 import { useStudyContext, CatalogSubject } from '@/context/StudyContext';
 import {
   BookOpen,
@@ -19,11 +20,14 @@ import {
   ChevronUp,
   Pencil,
   Check,
+  CheckCircle2,
 } from 'lucide-react';
 
 export default function CadernosPage() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isQuestionsModalOpen, setIsQuestionsModalOpen] = useState(false);
+  const [selectedSubjectIdForModal, setSelectedSubjectIdForModal] = useState<string>('');
+  const [selectedNotebookIdForModal, setSelectedNotebookIdForModal] = useState<string>('');
 
   // Estado do Accordion (recolhido por padrão para simetria com Configurar Ciclos)
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
@@ -35,6 +39,8 @@ export default function CadernosPage() {
   const {
     catalogSubjects,
     catalogNotebooks,
+    activeCycleSubjects,
+    getSubjectRetention,
     addCatalogSubject,
     updateCatalogSubject,
     deleteCatalogSubject,
@@ -44,6 +50,19 @@ export default function CadernosPage() {
     deleteCatalogNotebook,
     resetAllDefaults,
   } = useStudyContext();
+
+  const openQuestionsModal = (subjectCode?: string, notebookId?: string) => {
+    if (subjectCode) {
+      const match = activeCycleSubjects.find(
+        (s) => s.code?.toUpperCase() === subjectCode.toUpperCase()
+      );
+      setSelectedSubjectIdForModal(match ? match.id : '');
+    } else {
+      setSelectedSubjectIdForModal('');
+    }
+    setSelectedNotebookIdForModal(notebookId || '');
+    setIsQuestionsModalOpen(true);
+  };
 
   // Edição de Matéria
   const [editingSubjectCode, setEditingSubjectCode] = useState<string | null>(null);
@@ -154,6 +173,16 @@ export default function CadernosPage() {
     [catalogNotebooks]
   );
 
+  const totalSolved = useMemo(
+    () => catalogNotebooks.reduce((sum, nb) => sum + (nb.questions_solved || 0), 0),
+    [catalogNotebooks]
+  );
+
+  const totalCorrect = useMemo(
+    () => catalogNotebooks.reduce((sum, nb) => sum + (nb.questions_correct || 0), 0),
+    [catalogNotebooks]
+  );
+
   // Disciplinas
   const visibleSubjects = catalogSubjects;
 
@@ -163,7 +192,7 @@ export default function CadernosPage() {
       <Navbar
         soundEnabled={soundEnabled}
         onToggleSound={() => setSoundEnabled(!soundEnabled)}
-        onOpenQuestionsModal={() => setIsQuestionsModalOpen(true)}
+        onOpenQuestionsModal={() => openQuestionsModal()}
       />
 
       <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 space-y-6">
@@ -191,15 +220,15 @@ export default function CadernosPage() {
           </div>
 
           {/* Cards de Métricas do Acervo */}
-          <div className="mt-5 grid grid-cols-3 gap-3 border-t border-border/60 pt-4">
+          <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-border/60 pt-4">
             <div className="rounded-xl border border-border/70 bg-background/50 p-3 text-center sm:text-left">
-              <p className="text-[11px] text-slate-400 font-medium">Disciplinas Cadastradas</p>
+              <p className="text-[11px] text-slate-400 font-medium">Disciplinas</p>
               <p className="text-sm sm:text-base font-bold text-white mt-0.5">
                 {catalogSubjects.length} Matérias
               </p>
             </div>
             <div className="rounded-xl border border-border/70 bg-background/50 p-3 text-center sm:text-left">
-              <p className="text-[11px] text-slate-400 font-medium">Cadernos de Questões</p>
+              <p className="text-[11px] text-slate-400 font-medium">Cadernos</p>
               <p className="text-sm sm:text-base font-bold text-primary-light mt-0.5">
                 {catalogNotebooks.length} Cadernos
               </p>
@@ -209,6 +238,17 @@ export default function CadernosPage() {
               <p className="text-sm sm:text-base font-bold text-emerald-400 mt-0.5">
                 {totalQuestions.toLocaleString('pt-BR')} Questões
               </p>
+            </div>
+            <div className="rounded-xl border border-border/70 bg-background/50 p-3 text-center sm:text-left">
+              <p className="text-[11px] text-slate-400 font-medium">Aproveitamento Geral</p>
+              <div className="mt-1 flex items-center justify-center sm:justify-start">
+                <RetentionBadge
+                  solved={totalSolved}
+                  correct={totalCorrect}
+                  size="sm"
+                  emptyLabel="0 resolv."
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -246,6 +286,8 @@ export default function CadernosPage() {
               (sum, nb) => sum + (nb.questions_count || 0),
               0
             );
+
+            const retention = getSubjectRetention(subject.code);
 
             const isExpanded =
               expandedSubjects[subject.code] !== undefined
@@ -304,6 +346,12 @@ export default function CadernosPage() {
                       ) : (
                         <div className="flex items-center gap-2 flex-wrap">
                           <h2 className="text-sm sm:text-base font-bold text-white">{subject.name}</h2>
+                          <RetentionBadge
+                            solved={retention.solved}
+                            correct={retention.correct}
+                            size="xs"
+                            emptyLabel="Sem resoluções"
+                          />
                         </div>
                       )}
                       <p className="text-xs text-slate-400 mt-0.5">
@@ -314,12 +362,26 @@ export default function CadernosPage() {
                         <span className="text-primary-light font-medium">
                           {subjectTotalQuestions.toLocaleString('pt-BR')} Questões
                         </span>
+                        {retention.solved > 0 && (
+                          <span className="text-slate-300 ml-1">
+                            · {retention.solved} resolvidas ({retention.correct} acertos)
+                          </span>
+                        )}
                       </p>
                     </div>
                   </div>
 
                   {/* Lado Direito: Ações + Accordion Toggle */}
                   <div className="flex items-center justify-between sm:justify-end gap-2.5 self-stretch sm:self-center border-t sm:border-t-0 border-border/50 pt-3 sm:pt-0">
+                    <button
+                      onClick={() => openQuestionsModal(subject.code)}
+                      className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-background-card px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-primary/50 hover:text-white transition shadow-sm"
+                      title="Registrar questões desta disciplina"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 text-primary-light" />
+                      <span className="hidden sm:inline">Registrar Questões</span>
+                    </button>
+
                     <button
                       onClick={() => {
                         setTargetSubjectCodeForNotebook(subject.code);
@@ -437,12 +499,36 @@ export default function CadernosPage() {
                                     </button>
                                   </div>
                                   <p className="text-[11px] text-slate-400 truncate">{nb.topics}</p>
+                                  {nb.questions_solved && nb.questions_solved > 0 ? (
+                                    <p className="text-[10px] text-slate-400 mt-0.5">
+                                      <span className="text-slate-200 font-semibold">{nb.questions_solved}</span> de {nb.questions_count} resolvidas ·{' '}
+                                      <span className="text-emerald-400 font-semibold">{nb.questions_correct || 0} acertos</span>
+                                    </p>
+                                  ) : null}
                                 </div>
                               )}
                             </div>
 
-                            {/* Campo para Quantidade de Questões e Ações */}
-                            <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                            {/* Campo para Quantidade de Questões, Aproveitamento e Ações */}
+                            <div className="flex items-center gap-2 self-end sm:self-center shrink-0 flex-wrap sm:flex-nowrap">
+                              {/* RetentionBadge do Caderno com Círculo Colorido */}
+                              <RetentionBadge
+                                solved={nb.questions_solved || 0}
+                                correct={nb.questions_correct || 0}
+                                size="xs"
+                                emptyLabel="0 resolv."
+                              />
+
+                              {/* Botão de Registrar Questões neste Caderno */}
+                              <button
+                                onClick={() => openQuestionsModal(subject.code, nb.id)}
+                                className="flex items-center gap-1 rounded-lg border border-border/80 bg-background-elevated/80 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white hover:border-primary/50 transition shadow-sm"
+                                title="Registrar questões e acertos deste caderno"
+                              >
+                                <CheckCircle2 className="h-3 w-3 text-primary-light" />
+                                <span className="hidden sm:inline">Registrar</span>
+                              </button>
+
                               <div className="flex items-center gap-1.5 bg-background/80 border border-border/80 rounded-lg px-2.5 py-1">
                                 <span className="text-[11px] text-slate-400 font-medium">Qtd:</span>
                                 <input
@@ -708,6 +794,8 @@ export default function CadernosPage() {
       <QuestionsModal
         isOpen={isQuestionsModalOpen}
         onClose={() => setIsQuestionsModalOpen(false)}
+        selectedSubjectId={selectedSubjectIdForModal}
+        selectedNotebookId={selectedNotebookIdForModal}
       />
     </main>
   );

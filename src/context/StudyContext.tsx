@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { INITIAL_NOTEBOOKS, NotebookItem } from '@/data/initialNotebooks';
 import { CycleSubject } from '@/types/database';
 
@@ -97,7 +97,20 @@ interface StudyContextType {
   activeCycle: StudyCycleConfig;
   activeCycleSubjects: CycleSubject[];
   recordStudyTime: (cycleNumber: number, subjectId: string, minutes: number) => void;
-  recordQuestions: (cycleNumber: number, subjectId: string, solved: number, correct: number) => void;
+  recordQuestions: (
+    cycleNumber: number,
+    subjectId: string,
+    solved: number,
+    correct: number,
+    notebookId?: string
+  ) => void;
+  updateNotebookStats: (id: string, solved: number, correct: number) => void;
+  getSubjectRetention: (subjectCode: string) => {
+    solved: number;
+    correct: number;
+    totalQuestions: number;
+    percentage: number;
+  };
   unlockNextCycle: (completedCycleNumber: number) => void;
   assignNotebookToBlock: (
     cycleNumber: number,
@@ -435,7 +448,13 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
-  const recordQuestions = (cycleNumber: number, subjectId: string, solved: number, correct: number) => {
+  const recordQuestions = (
+    cycleNumber: number,
+    subjectId: string,
+    solved: number,
+    correct: number,
+    notebookId?: string
+  ) => {
     setCycles((prev) =>
       prev.map((c) => {
         if (c.cycle_number !== cycleNumber) return c;
@@ -452,7 +471,73 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         };
       })
     );
+
+    if (notebookId) {
+      setCatalogNotebooks((prev) =>
+        prev.map((nb) => {
+          if (nb.id === notebookId) {
+            return {
+              ...nb,
+              questions_solved: (nb.questions_solved || 0) + solved,
+              questions_correct: (nb.questions_correct || 0) + correct,
+            };
+          }
+          return nb;
+        })
+      );
+    }
   };
+
+  const updateNotebookStats = (id: string, solved: number, correct: number) => {
+    setCatalogNotebooks((prev) =>
+      prev.map((nb) =>
+        nb.id === id
+          ? {
+              ...nb,
+              questions_solved: Math.max(0, solved),
+              questions_correct: Math.max(0, Math.min(solved, correct)),
+            }
+          : nb
+      )
+    );
+  };
+
+  const getSubjectRetention = useCallback(
+    (subjectCode: string) => {
+      const sCode = subjectCode.toUpperCase();
+      const subjectNbs = catalogNotebooks.filter(
+        (nb) => nb.subject_code.toUpperCase() === sCode
+      );
+      const totalQuestions = subjectNbs.reduce(
+        (sum, nb) => sum + (nb.questions_count || 0),
+        0
+      );
+      const nbSolved = subjectNbs.reduce(
+        (sum, nb) => sum + (nb.questions_solved || 0),
+        0
+      );
+      const nbCorrect = subjectNbs.reduce(
+        (sum, nb) => sum + (nb.questions_correct || 0),
+        0
+      );
+
+      const cycleSolved = cycles.reduce((acc, c) => {
+        const match = c.subjects.find((s) => s.code?.toUpperCase() === sCode);
+        return acc + (match?.questions_solved || 0);
+      }, 0);
+      const cycleCorrect = cycles.reduce((acc, c) => {
+        const match = c.subjects.find((s) => s.code?.toUpperCase() === sCode);
+        return acc + (match?.questions_correct || 0);
+      }, 0);
+
+      const solved = nbSolved > 0 ? nbSolved : cycleSolved;
+      const correct = nbSolved > 0 ? nbCorrect : cycleCorrect;
+      const percentage = solved > 0 ? Math.round((correct / solved) * 100) : 0;
+
+      return { solved, correct, totalQuestions, percentage };
+    },
+    [catalogNotebooks, cycles]
+  );
 
   const unlockNextCycle = (completedCycleNumber: number) => {
     setCycles((prev) =>
@@ -625,6 +710,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         addCatalogNotebook,
         updateCatalogNotebook,
         updateNotebookQuestions,
+        updateNotebookStats,
+        getSubjectRetention,
         deleteCatalogNotebook,
         addSubjectToCycle,
         removeSubjectFromCycle,

@@ -10,7 +10,14 @@ interface QuestionsModalProps {
   onClose: () => void;
   subjects?: CycleSubject[];
   selectedSubjectId?: string;
-  onSave?: (subjectId: string, solved: number, correct: number, notes?: string) => void;
+  selectedNotebookId?: string;
+  onSave?: (
+    subjectId: string,
+    solved: number,
+    correct: number,
+    notes?: string,
+    notebookId?: string
+  ) => void;
 }
 
 export function QuestionsModal({
@@ -18,13 +25,20 @@ export function QuestionsModal({
   onClose,
   subjects: propSubjects,
   selectedSubjectId,
+  selectedNotebookId,
   onSave,
 }: QuestionsModalProps) {
-  const { activeCycleSubjects, activeStudyCycleNumber, recordQuestions } = useStudyContext();
+  const {
+    activeCycleSubjects,
+    activeStudyCycleNumber,
+    catalogNotebooks,
+    recordQuestions,
+  } = useStudyContext();
 
-  const subjects = (propSubjects && propSubjects.length > 0) ? propSubjects : activeCycleSubjects;
+  const subjects = propSubjects && propSubjects.length > 0 ? propSubjects : activeCycleSubjects;
 
   const [subjectId, setSubjectId] = useState<string>('');
+  const [notebookId, setNotebookId] = useState<string>('');
   const [solved, setSolved] = useState<string>('');
   const [correct, setCorrect] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
@@ -42,8 +56,21 @@ export function QuestionsModal({
           setSubjectId(subjects[0].id);
         }
       }
+      if (selectedNotebookId) {
+        setNotebookId(selectedNotebookId);
+      } else {
+        setNotebookId('');
+      }
     }
-  }, [isOpen, selectedSubjectId, subjects]);
+  }, [isOpen, selectedSubjectId, selectedNotebookId, subjects]);
+
+  // Encontra o código da matéria selecionada para filtrar os cadernos
+  const selectedSubject = subjects.find((s) => s.id === subjectId);
+  const subjectCode = selectedSubject?.code || selectedSubject?.name.match(/\(([A-Z]+)\)/)?.[1] || '';
+
+  const relevantNotebooks = catalogNotebooks.filter(
+    (nb) => !subjectCode || nb.subject_code.toUpperCase() === subjectCode.toUpperCase()
+  );
 
   if (!isOpen) return null;
 
@@ -56,14 +83,15 @@ export function QuestionsModal({
     if (!solved || isNaN(sNum) || sNum <= 0) return;
     if (correct === '' || isNaN(cNum) || cNum < 0) return;
 
-    recordQuestions(activeStudyCycleNumber, subjectId, sNum, cNum);
+    recordQuestions(activeStudyCycleNumber, subjectId, sNum, cNum, notebookId || undefined);
 
     if (onSave) {
-      onSave(subjectId, sNum, cNum, notes);
+      onSave(subjectId, sNum, cNum, notes, notebookId || undefined);
     }
     setSolved('');
     setCorrect('');
     setNotes('');
+    setNotebookId('');
     onClose();
   };
 
@@ -112,6 +140,36 @@ export function QuestionsModal({
             )}
           </div>
 
+          {/* Selecionar Caderno (Opcional) */}
+          {relevantNotebooks.length > 0 && (
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Caderno de Questões (Opcional)
+              </label>
+              <select
+                value={notebookId}
+                onChange={(e) => setNotebookId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-border bg-background/80 px-3 py-2 text-xs sm:text-sm text-slate-200 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary truncate"
+              >
+                <option value="" className="bg-background-card">
+                  Geral da disciplina (sem caderno específico)
+                </option>
+                {relevantNotebooks.map((nb) => {
+                  const caCode =
+                    nb.name.match(/\b(CA\d+)\b/i)?.[1] ||
+                    `CA${String(nb.display_order).padStart(2, '0')}`;
+                  const shortTitle =
+                    nb.name.split(' - ').slice(2).join(' - ') || nb.topics || nb.name;
+                  return (
+                    <option key={nb.id} value={nb.id} className="bg-background-card">
+                      {caCode} - {shortTitle} ({nb.questions_solved || 0}/{nb.questions_count} resolvidas)
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          )}
+
           {/* Quantidade de Questões e Acertos */}
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -151,20 +209,43 @@ export function QuestionsModal({
             </div>
           </div>
 
-          {/* Taxa de Acerto Automática */}
+          {/* Aproveitamento / Retenção com Círculo Colorido Simétrico */}
           <div className="flex items-center justify-between rounded-xl border border-border/80 bg-background/50 px-3.5 py-2.5 text-xs">
-            <span className="text-slate-400">Aproveitamento / Retenção:</span>
-            <span
-              className={`font-mono text-sm font-bold ${
-                percentage >= 80
-                  ? 'text-emerald-400'
-                  : percentage >= 60
-                  ? 'text-amber-400'
-                  : 'text-rose-400'
-              }`}
-            >
-              {solvedNum > 0 ? `${percentage}%` : '—'}
-            </span>
+            <span className="text-slate-400 font-medium">Aproveitamento / Retenção:</span>
+            {solvedNum > 0 ? (
+              <span
+                className={`inline-flex items-center gap-1.5 font-mono text-xs sm:text-sm font-bold ${
+                  percentage >= 80
+                    ? 'text-emerald-400'
+                    : percentage >= 60
+                    ? 'text-amber-400'
+                    : 'text-rose-400'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    percentage >= 80
+                      ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.7)]'
+                      : percentage >= 60
+                      ? 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.7)]'
+                      : 'bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.7)]'
+                  }`}
+                />
+                <span>{percentage}%</span>
+                <span className="font-sans font-normal text-[11px] opacity-75">
+                  {percentage >= 80
+                    ? '(Excelente)'
+                    : percentage >= 60
+                    ? '(Atenção)'
+                    : '(Gargalo)'}
+                </span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs text-slate-500">
+                <span className="h-2 w-2 rounded-full bg-slate-600" />
+                <span>—</span>
+              </span>
+            )}
           </div>
 
           {/* Anotações */}

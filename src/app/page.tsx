@@ -183,9 +183,10 @@ export default function Home() {
     subjectId: string,
     solved: number,
     correct: number,
-    notes?: string
+    notes?: string,
+    notebookId?: string
   ) => {
-    recordQuestions(activeStudyCycleNumber, subjectId, solved, correct);
+    recordQuestions(activeStudyCycleNumber, subjectId, solved, correct, notebookId);
 
     if (activeCycle) {
       (async () => {
@@ -263,6 +264,7 @@ export default function Home() {
         onClose={() => setIsQuestionsModalOpen(false)}
         subjects={activeCycleSubjects}
         selectedSubjectId={currentSubject?.id}
+        selectedNotebookId={selectedNotebookId}
         onSave={handleSaveQuestions}
       />
 

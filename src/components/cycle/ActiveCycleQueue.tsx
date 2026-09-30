@@ -4,6 +4,7 @@ import React from 'react';
 import { Check, Eye, EyeOff, Lock, RotateCw, BookOpen } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 import { NotebookItem } from '@/data/initialNotebooks';
+import { RetentionBadge } from '@/components/ui/RetentionBadge';
 
 interface ActiveCycleQueueProps {
   cycleName?: string;
@@ -206,10 +207,16 @@ export function ActiveCycleQueue({
                       style={{ backgroundColor: subject.color }}
                     />
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="text-sm sm:text-base font-bold text-slate-100">
                           {subject.name}
                         </h3>
+                        <RetentionBadge
+                          solved={subject.questions_solved}
+                          correct={subject.questions_correct}
+                          size="xs"
+                          emptyLabel="0 questões"
+                        />
                       </div>
 
                       <p className="mt-1 text-xs text-slate-400">
