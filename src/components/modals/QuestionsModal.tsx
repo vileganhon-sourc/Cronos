@@ -149,7 +149,13 @@ export function QuestionsModal({
               <select
                 value={notebookId}
                 onChange={(e) => setNotebookId(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-background/80 px-3 py-2 text-xs sm:text-sm text-slate-200 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary truncate"
+                style={{
+                  color:
+                    relevantNotebooks.find((nb) => nb.id === notebookId && (nb.is_completed || (nb.questions_count > 0 && (nb.questions_solved || 0) >= nb.questions_count)))
+                      ? '#34D399'
+                      : '#E2E8F0',
+                }}
+                className="mt-1 w-full rounded-xl border border-border bg-background/80 px-3 py-2 text-xs sm:text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary truncate transition-colors"
               >
                 <option value="" className="bg-background-card">
                   Geral da disciplina (sem caderno específico)
@@ -164,19 +170,16 @@ export function QuestionsModal({
                   const totalCount = nb.questions_count || 100;
                   const isZerado = nb.is_completed || (totalCount > 0 && solvedCount >= totalCount);
 
-                  let prefix = '⚪';
-                  let suffix = `(0/${totalCount} - Pendente)`;
-                  if (isZerado) {
-                    prefix = '✅';
-                    suffix = `(${solvedCount}/${totalCount} - Zerado)`;
-                  } else if (solvedCount > 0) {
-                    prefix = '📖';
-                    suffix = `(${solvedCount}/${totalCount} resolvidas)`;
-                  }
-
                   return (
-                    <option key={nb.id} value={nb.id} className="bg-background-card">
-                      {prefix} {caCode} - {shortTitle} {suffix}
+                    <option
+                      key={nb.id}
+                      value={nb.id}
+                      className={`bg-background-card ${
+                        isZerado ? 'text-emerald-400 font-medium' : 'text-slate-200'
+                      }`}
+                      style={{ color: isZerado ? '#34D399' : '#E2E8F0' }}
+                    >
+                      {caCode} - {shortTitle}
                     </option>
                   );
                 })}

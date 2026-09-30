@@ -220,14 +220,21 @@ export function StudyTimer({
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
         {/* Coluna 1: Matéria em Estudo */}
         <div className="rounded-xl border border-border/80 bg-background-elevated/40 p-3 flex flex-col justify-between">
-          <div className="flex items-center gap-2 mb-2">
-            <span
-              className="h-2.5 w-2.5 rounded-full shrink-0"
-              style={{ backgroundColor: currentSubject?.color || '#8B5CF6' }}
-            />
-            <span className="text-[11px] font-semibold text-slate-400">
-              Matéria em estudo
-            </span>
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <span
+                className="h-2.5 w-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: currentSubject?.color || '#8B5CF6' }}
+              />
+              <span className="text-[11px] font-semibold text-slate-400">
+                Matéria em estudo
+              </span>
+            </div>
+            {currentSubject?.is_revision && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                Revisar
+              </span>
+            )}
           </div>
 
           {allSubjects.length === 0 ? (
@@ -252,34 +259,11 @@ export function StudyTimer({
 
         {/* Coluna 2: Caderno em Estudo */}
         <div className="rounded-xl border border-border/80 bg-background-elevated/40 p-3 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2 gap-1">
-            <div className="flex items-center gap-2 min-w-0">
-              <BookOpen className="h-3.5 w-3.5 text-primary-light shrink-0" />
-              <span className="text-[11px] font-semibold text-slate-400 truncate">
-                Caderno em estudo
-              </span>
-            </div>
-            {activeNb && (
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
-                  activeNb.is_completed ||
-                  (activeNb.questions_count > 0 &&
-                    (activeNb.questions_solved || 0) >= activeNb.questions_count)
-                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                    : (activeNb.questions_solved || 0) > 0
-                    ? 'bg-blue-500/15 text-blue-400 border-blue-500/30'
-                    : 'bg-slate-800 text-slate-400 border-slate-700'
-                }`}
-              >
-                {activeNb.is_completed ||
-                (activeNb.questions_count > 0 &&
-                  (activeNb.questions_solved || 0) >= activeNb.questions_count)
-                  ? `✅ Zerado (${activeNb.questions_solved || activeNb.questions_count}/${activeNb.questions_count})`
-                  : (activeNb.questions_solved || 0) > 0
-                  ? `📖 ${activeNb.questions_solved}/${activeNb.questions_count} resolvidas`
-                  : `⚪ 0/${activeNb.questions_count}`}
-              </span>
-            )}
+          <div className="flex items-center gap-2 mb-2">
+            <BookOpen className="h-3.5 w-3.5 text-primary-light" />
+            <span className="text-[11px] font-semibold text-slate-400">
+              Caderno em estudo
+            </span>
           </div>
 
           {subjectNotebooks.length === 0 ? (
@@ -291,11 +275,27 @@ export function StudyTimer({
                 setInternalNotebookId(e.target.value);
                 onSelectNotebook?.(e.target.value);
               }}
-              className="w-full rounded-lg border border-border bg-background-card px-3 py-2 text-xs font-semibold text-white focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary truncate"
+              style={{
+                color:
+                  activeNb &&
+                  (activeNb.is_completed ||
+                    (activeNb.questions_count > 0 &&
+                      (activeNb.questions_solved || 0) >= activeNb.questions_count))
+                    ? '#34D399'
+                    : '#FFFFFF',
+              }}
+              className={`w-full rounded-lg border bg-background-card px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-1 truncate transition-colors ${
+                activeNb &&
+                (activeNb.is_completed ||
+                  (activeNb.questions_count > 0 &&
+                    (activeNb.questions_solved || 0) >= activeNb.questions_count))
+                  ? 'text-emerald-400 border-emerald-500/50 focus:border-emerald-400 focus:ring-emerald-400'
+                  : 'text-white border-border focus:border-primary focus:ring-primary'
+              }`}
             >
               {subjectNotebooks.map((nb) => {
                 const hasCode = /CA\d+/i.test(nb.name);
-                const baseLabel = hasCode
+                const label = hasCode
                   ? nb.name
                   : `CA${String(nb.display_order).padStart(2, '0')} - ${nb.name}`;
 
@@ -303,19 +303,16 @@ export function StudyTimer({
                 const count = nb.questions_count || 100;
                 const isZerado = nb.is_completed || (count > 0 && solved >= count);
 
-                let prefix = '⚪';
-                let suffix = `(0/${count} - Pendente)`;
-                if (isZerado) {
-                  prefix = '✅';
-                  suffix = `(${solved}/${count} - Zerado)`;
-                } else if (solved > 0) {
-                  prefix = '📖';
-                  suffix = `(${solved}/${count} resolvidas)`;
-                }
-
                 return (
-                  <option key={nb.id} value={nb.id} className="bg-background-card text-white">
-                    {prefix} {baseLabel} {suffix}
+                  <option
+                    key={nb.id}
+                    value={nb.id}
+                    className={`bg-background-card ${
+                      isZerado ? 'text-emerald-400 font-medium' : 'text-slate-200'
+                    }`}
+                    style={{ color: isZerado ? '#34D399' : '#E2E8F0' }}
+                  >
+                    {label}
                   </option>
                 );
               })}

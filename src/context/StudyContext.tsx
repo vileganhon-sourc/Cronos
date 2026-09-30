@@ -10,6 +10,7 @@ export interface CatalogSubject {
   name: string;
   group: string;
   color: string;
+  is_revision?: boolean;
 }
 
 export interface CycleSubjectItem {
@@ -26,6 +27,7 @@ export interface CycleSubjectItem {
   questions_solved?: number;
   questions_correct?: number;
   assigned_notebooks?: string[];
+  is_revision?: boolean;
 }
 
 export interface StudyCycleConfig {
@@ -133,6 +135,7 @@ interface StudyContextType {
   addCatalogSubject: (subject: CatalogSubject) => void;
   updateCatalogSubject: (code: string, data: Partial<CatalogSubject>) => void;
   deleteCatalogSubject: (code: string) => void;
+  toggleSubjectRevision: (subjectCode: string) => void;
   addCatalogNotebook: (notebook: Omit<NotebookItem, 'id' | 'display_order'>) => void;
   updateCatalogNotebook: (id: string, data: Partial<NotebookItem>) => void;
   updateNotebookQuestions: (id: string, questionsCount: number) => void;
@@ -300,6 +303,27 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       prev.map((c) => ({
         ...c,
         subjects: c.subjects.filter((s) => s.code !== code),
+      }))
+    );
+  };
+
+  const toggleSubjectRevision = (subjectCode: string) => {
+    const code = subjectCode.trim().toUpperCase();
+
+    setCatalogSubjects((prev) =>
+      prev.map((s) =>
+        s.code.toUpperCase() === code ? { ...s, is_revision: !s.is_revision } : s
+      )
+    );
+
+    setCycles((prev) =>
+      prev.map((c) => ({
+        ...c,
+        subjects: c.subjects.map((sub) =>
+          sub.code?.toUpperCase() === code
+            ? { ...sub, is_revision: !sub.is_revision }
+            : sub
+        ),
       }))
     );
   };
@@ -815,6 +839,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         addCatalogSubject,
         updateCatalogSubject,
         deleteCatalogSubject,
+        toggleSubjectRevision,
         addCatalogNotebook,
         updateCatalogNotebook,
         updateNotebookQuestions,

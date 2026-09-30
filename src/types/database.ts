@@ -28,6 +28,7 @@ export interface CycleSubject {
   blocks?: number;
   block_minutes?: number;
   assigned_notebooks?: string[];
+  is_revision?: boolean;
 }
 
 export interface StudySession {
