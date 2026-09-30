@@ -10,12 +10,13 @@ import {
   CheckCircle2,
   RotateCw,
   BookOpen,
+  BarChart3,
 } from 'lucide-react';
 
 interface NavbarProps {
   soundEnabled: boolean;
   onToggleSound: () => void;
-  onOpenQuestionsModal: () => void;
+  onOpenQuestionsModal?: () => void;
 }
 
 export function Navbar({
@@ -55,12 +56,16 @@ export function Navbar({
             </Link>
 
             {/* 2. Registrar Questões */}
-            <button
-              onClick={onOpenQuestionsModal}
-              className="rounded-lg px-3 py-1.5 text-xs font-semibold transition text-slate-400 hover:text-white hover:bg-background-elevated"
+            <Link
+              href="/questoes"
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                pathname === '/questoes'
+                  ? 'bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]'
+                  : 'text-slate-400 hover:text-white hover:bg-background-elevated'
+              }`}
             >
               Registrar Questões
-            </button>
+            </Link>
 
             {/* 3. Configurar Ciclos */}
             <Link
@@ -84,6 +89,18 @@ export function Navbar({
               }`}
             >
               Matérias e Cadernos
+            </Link>
+
+            {/* 5. Desempenho */}
+            <Link
+              href="/desempenho"
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                pathname === '/desempenho'
+                  ? 'bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]'
+                  : 'text-slate-400 hover:text-white hover:bg-background-elevated'
+              }`}
+            >
+              Desempenho
             </Link>
           </nav>
 
@@ -120,13 +137,13 @@ export function Navbar({
       {/* ========================================================= */}
       <nav
         aria-label="Navegação Mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border/80 bg-[#0E0C18]/95 backdrop-blur-lg px-2 py-1.5 shadow-[0_-4px_25px_rgba(0,0,0,0.6)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border/80 bg-[#0E0C18]/95 backdrop-blur-lg px-1.5 py-1.5 shadow-[0_-4px_25px_rgba(0,0,0,0.6)]"
       >
-        <div className="grid grid-cols-4 items-center justify-around">
+        <div className="grid grid-cols-5 items-center justify-around">
           {/* 1. Estudo Diário */}
           <Link
             href="/"
-            className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl transition active:scale-95 ${
+            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition active:scale-95 ${
               pathname === '/'
                 ? 'text-primary-light font-bold'
                 : 'text-slate-400 hover:text-slate-200'
@@ -141,24 +158,34 @@ export function Navbar({
             >
               <Clock className="h-4 w-4" />
             </div>
-            <span className="text-[10px] tracking-tight mt-0.5">Estudo</span>
+            <span className="text-[9px] tracking-tight mt-0.5">Estudo</span>
           </Link>
 
           {/* 2. Registrar Questões */}
-          <button
-            onClick={onOpenQuestionsModal}
-            className="flex flex-col items-center justify-center py-1 px-1 rounded-xl transition text-slate-400 hover:text-slate-200 active:scale-95"
+          <Link
+            href="/questoes"
+            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition active:scale-95 ${
+              pathname === '/questoes'
+                ? 'text-primary-light font-bold'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
           >
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg">
-              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+            <div
+              className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                pathname === '/questoes'
+                  ? 'bg-primary/20 shadow-[0_0_10px_rgba(139,92,246,0.35)]'
+                  : ''
+              }`}
+            >
+              <CheckCircle2 className="h-4 w-4" />
             </div>
-            <span className="text-[10px] tracking-tight mt-0.5">Questões</span>
-          </button>
+            <span className="text-[9px] tracking-tight mt-0.5">Questões</span>
+          </Link>
 
           {/* 3. Configurar Ciclos */}
           <Link
             href="/configurar-ciclos"
-            className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl transition active:scale-95 ${
+            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition active:scale-95 ${
               pathname === '/configurar-ciclos'
                 ? 'text-primary-light font-bold'
                 : 'text-slate-400 hover:text-slate-200'
@@ -173,13 +200,13 @@ export function Navbar({
             >
               <RotateCw className="h-4 w-4" />
             </div>
-            <span className="text-[10px] tracking-tight mt-0.5">Ciclos</span>
+            <span className="text-[9px] tracking-tight mt-0.5">Ciclos</span>
           </Link>
 
           {/* 4. Matérias e Cadernos */}
           <Link
             href="/cadernos"
-            className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl transition active:scale-95 ${
+            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition active:scale-95 ${
               pathname === '/cadernos'
                 ? 'text-primary-light font-bold'
                 : 'text-slate-400 hover:text-slate-200'
@@ -194,7 +221,28 @@ export function Navbar({
             >
               <BookOpen className="h-4 w-4" />
             </div>
-            <span className="text-[10px] tracking-tight mt-0.5">Cadernos</span>
+            <span className="text-[9px] tracking-tight mt-0.5">Cadernos</span>
+          </Link>
+
+          {/* 5. Desempenho */}
+          <Link
+            href="/desempenho"
+            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition active:scale-95 ${
+              pathname === '/desempenho'
+                ? 'text-primary-light font-bold'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <div
+              className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                pathname === '/desempenho'
+                  ? 'bg-primary/20 shadow-[0_0_10px_rgba(139,92,246,0.35)]'
+                  : ''
+              }`}
+            >
+              <BarChart3 className="h-4 w-4" />
+            </div>
+            <span className="text-[9px] tracking-tight mt-0.5">Desempenho</span>
           </Link>
         </div>
       </nav>

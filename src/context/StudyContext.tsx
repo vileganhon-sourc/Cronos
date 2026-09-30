@@ -40,6 +40,49 @@ export interface StudyCycleConfig {
   subjects: CycleSubjectItem[];
 }
 
+export interface QuestionRecord {
+  id: string;
+  cycle_number: number;
+  subject_id: string;
+  subject_code: string;
+  subject_name: string;
+  notebook_id?: string;
+  notebook_name?: string;
+  solved: number;
+  correct: number;
+  notes?: string;
+  created_at: string;
+}
+
+export const INITIAL_QUESTION_RECORDS: QuestionRecord[] = [
+  {
+    id: 'qr-1',
+    cycle_number: 1,
+    subject_id: 'cs-1',
+    subject_code: 'LP',
+    subject_name: 'Língua Portuguesa (LP)',
+    notebook_id: 'nb-1',
+    notebook_name: 'CA01 - LP - Interpretação e Compreensão de Textos',
+    solved: 100,
+    correct: 88,
+    notes: 'Bateria inicial de questões FCC e FGV.',
+    created_at: new Date(Date.now() - 86400000 * 2).toISOString(),
+  },
+  {
+    id: 'qr-2',
+    cycle_number: 1,
+    subject_id: 'cs-2',
+    subject_code: 'DC',
+    subject_name: 'Direito Constitucional (DC)',
+    notebook_id: 'nb-2',
+    notebook_name: 'CA01 - DC - Teoria da Constituição e Princípios Fundamentais',
+    solved: 100,
+    correct: 86,
+    notes: 'Princípios fundamentais da CF/88.',
+    created_at: new Date(Date.now() - 86400000).toISOString(),
+  },
+];
+
 export const INITIAL_CATALOG_SUBJECTS: CatalogSubject[] = [
   { code: 'LP', name: 'Língua Portuguesa (LP)', group: 'Linguagem', color: '#8B5CF6' },
   { code: 'DC', name: 'Direito Constitucional (DC)', group: 'Jurídico Constitucional', color: '#10B981' },
@@ -153,6 +196,10 @@ interface StudyContextType {
   reorderCycleSubjects: (cycleNumber: number, fromIndex: number, toIndex: number) => void;
   createCycle: (name: string, description?: string) => void;
   resetAllDefaults: () => void;
+  questionRecords: QuestionRecord[];
+  addQuestionRecord: (record: Omit<QuestionRecord, 'id' | 'created_at'>) => void;
+  updateQuestionRecord: (id: string, data: Partial<QuestionRecord>) => void;
+  deleteQuestionRecord: (id: string) => void;
 }
 
 const StudyContext = createContext<StudyContextType | undefined>(undefined);
@@ -163,6 +210,7 @@ const STORAGE_KEYS = {
   CYCLES: 'cronos_cycles_v1',
   ACTIVE_CYCLE_NUM: 'cronos_active_study_cycle_num_v1',
   SOUND_ENABLED: 'cronos_sound_enabled_v1',
+  QUESTION_RECORDS: 'cronos_question_records_v1',
 };
 
 export function StudyProvider({ children }: { children: React.ReactNode }) {
@@ -171,6 +219,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [cycles, setCycles] = useState<StudyCycleConfig[]>(INITIAL_CYCLES_STATE);
   const [activeStudyCycleNumber, setActiveStudyCycleNumberState] = useState<number>(1);
   const [soundEnabled, setSoundEnabledState] = useState<boolean>(true);
+  const [questionRecords, setQuestionRecords] = useState<QuestionRecord[]>(INITIAL_QUESTION_RECORDS);
   const [isHydrated, setIsHydrated] = useState(false);
 
   // Carrega do localStorage no browser
@@ -181,12 +230,14 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const savedCycles = localStorage.getItem(STORAGE_KEYS.CYCLES);
       const savedActiveNum = localStorage.getItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM);
       const savedSound = localStorage.getItem(STORAGE_KEYS.SOUND_ENABLED);
+      const savedQuestions = localStorage.getItem(STORAGE_KEYS.QUESTION_RECORDS);
 
       if (savedSubs) setCatalogSubjects(JSON.parse(savedSubs));
       if (savedNbs) setCatalogNotebooks(JSON.parse(savedNbs));
       if (savedCycles) setCycles(JSON.parse(savedCycles));
       if (savedActiveNum) setActiveStudyCycleNumberState(Number(savedActiveNum) || 1);
       if (savedSound !== null) setSoundEnabledState(savedSound === 'true');
+      if (savedQuestions) setQuestionRecords(JSON.parse(savedQuestions));
     } catch (e) {
       console.warn('Erro ao carregar dados do localStorage:', e);
     }
@@ -217,10 +268,11 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE_KEYS.NOTEBOOKS, JSON.stringify(catalogNotebooks));
       localStorage.setItem(STORAGE_KEYS.CYCLES, JSON.stringify(cycles));
       localStorage.setItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM, String(activeStudyCycleNumber));
+      localStorage.setItem(STORAGE_KEYS.QUESTION_RECORDS, JSON.stringify(questionRecords));
     } catch (e) {
       console.warn('Erro ao salvar no localStorage:', e);
     }
-  }, [catalogSubjects, catalogNotebooks, cycles, activeStudyCycleNumber, isHydrated]);
+  }, [catalogSubjects, catalogNotebooks, cycles, activeStudyCycleNumber, questionRecords, isHydrated]);
 
   const setActiveStudyCycleNumber = (num: number) => {
     setActiveStudyCycleNumberState(num);
@@ -555,6 +607,141 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const addQuestionRecord = (record: Omit<QuestionRecord, 'id' | 'created_at'>) => {
+    const newRecord: QuestionRecord = {
+      ...record,
+      id: `qr-${Date.now()}`,
+      created_at: new Date().toISOString(),
+    };
+
+    setQuestionRecords((prev) => {
+      const updated = [newRecord, ...prev];
+      try {
+        localStorage.setItem(STORAGE_KEYS.QUESTION_RECORDS, JSON.stringify(updated));
+      } catch (e) {
+        console.warn('Erro ao salvar questionRecords:', e);
+      }
+      return updated;
+    });
+
+    recordQuestions(
+      record.cycle_number,
+      record.subject_id,
+      record.solved,
+      record.correct,
+      record.notebook_id
+    );
+  };
+
+  const updateQuestionRecord = (id: string, data: Partial<QuestionRecord>) => {
+    setQuestionRecords((prev) => {
+      const existing = prev.find((r) => r.id === id);
+      if (!existing) return prev;
+
+      const newSolved = data.solved !== undefined ? data.solved : existing.solved;
+      const newCorrect = data.correct !== undefined ? data.correct : existing.correct;
+      const diffSolved = newSolved - existing.solved;
+      const diffCorrect = newCorrect - existing.correct;
+
+      if (diffSolved !== 0 || diffCorrect !== 0) {
+        if (existing.notebook_id) {
+          setCatalogNotebooks((nbs) =>
+            nbs.map((nb) => {
+              if (nb.id === existing.notebook_id) {
+                const s = Math.max(0, (nb.questions_solved || 0) + diffSolved);
+                const c = Math.max(0, (nb.questions_correct || 0) + diffCorrect);
+                const isCompleted = nb.questions_count > 0 && s >= nb.questions_count;
+                return {
+                  ...nb,
+                  questions_solved: s,
+                  questions_correct: c,
+                  is_completed: isCompleted,
+                };
+              }
+              return nb;
+            })
+          );
+        }
+
+        setCycles((cycs) =>
+          cycs.map((c) => {
+            if (c.cycle_number !== existing.cycle_number) return c;
+            return {
+              ...c,
+              subjects: c.subjects.map((sub) => {
+                if (sub.id !== existing.subject_id && sub.code !== existing.subject_code) return sub;
+                return {
+                  ...sub,
+                  questions_solved: Math.max(0, (sub.questions_solved || 0) + diffSolved),
+                  questions_correct: Math.max(0, (sub.questions_correct || 0) + diffCorrect),
+                };
+              }),
+            };
+          })
+        );
+      }
+
+      const updated = prev.map((r) => (r.id === id ? { ...r, ...data } : r));
+      try {
+        localStorage.setItem(STORAGE_KEYS.QUESTION_RECORDS, JSON.stringify(updated));
+      } catch (e) {
+        console.warn('Erro ao salvar questionRecords:', e);
+      }
+      return updated;
+    });
+  };
+
+  const deleteQuestionRecord = (id: string) => {
+    setQuestionRecords((prev) => {
+      const existing = prev.find((r) => r.id === id);
+      if (!existing) return prev;
+
+      if (existing.notebook_id) {
+        setCatalogNotebooks((nbs) =>
+          nbs.map((nb) => {
+            if (nb.id === existing.notebook_id) {
+              const s = Math.max(0, (nb.questions_solved || 0) - existing.solved);
+              const c = Math.max(0, (nb.questions_correct || 0) - existing.correct);
+              const isCompleted = nb.questions_count > 0 && s >= nb.questions_count;
+              return {
+                ...nb,
+                questions_solved: s,
+                questions_correct: c,
+                is_completed: isCompleted,
+              };
+            }
+            return nb;
+          })
+        );
+      }
+
+      setCycles((cycs) =>
+        cycs.map((c) => {
+          if (c.cycle_number !== existing.cycle_number) return c;
+          return {
+            ...c,
+            subjects: c.subjects.map((sub) => {
+              if (sub.id !== existing.subject_id && sub.code !== existing.subject_code) return sub;
+              return {
+                ...sub,
+                questions_solved: Math.max(0, (sub.questions_solved || 0) - existing.solved),
+                questions_correct: Math.max(0, (sub.questions_correct || 0) - existing.correct),
+              };
+            }),
+          };
+        })
+      );
+
+      const updated = prev.filter((r) => r.id !== id);
+      try {
+        localStorage.setItem(STORAGE_KEYS.QUESTION_RECORDS, JSON.stringify(updated));
+      } catch (e) {
+        console.warn('Erro ao salvar questionRecords:', e);
+      }
+      return updated;
+    });
+  };
+
   const getSubjectRetention = useCallback(
     (subjectCode: string) => {
       const sCode = subjectCode.toUpperCase();
@@ -808,11 +995,13 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     setCatalogNotebooks(INITIAL_NOTEBOOKS);
     setCycles(INITIAL_CYCLES_STATE);
     setActiveStudyCycleNumberState(1);
+    setQuestionRecords(INITIAL_QUESTION_RECORDS);
     try {
       localStorage.removeItem(STORAGE_KEYS.SUBJECTS);
       localStorage.removeItem(STORAGE_KEYS.NOTEBOOKS);
       localStorage.removeItem(STORAGE_KEYS.CYCLES);
       localStorage.removeItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM);
+      localStorage.removeItem(STORAGE_KEYS.QUESTION_RECORDS);
     } catch (e) {
       console.warn('Erro ao resetar storage:', e);
     }
@@ -832,6 +1021,10 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         toggleSound,
         recordStudyTime,
         recordQuestions,
+        questionRecords,
+        addQuestionRecord,
+        updateQuestionRecord,
+        deleteQuestionRecord,
         unlockNextCycle,
         assignNotebookToBlock,
         getLastStudiedNotebookForSubject,

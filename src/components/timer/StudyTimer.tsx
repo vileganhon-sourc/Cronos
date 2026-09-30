@@ -147,8 +147,11 @@ export function StudyTimer({
     setTimeLeft(mins * 60);
   }, [currentSubject?.id, currentSubject?.block_minutes]);
 
+  const hasSubjects = Boolean(currentSubject && allSubjects.length > 0);
+
   // Concluir bloco
   const handleComplete = useCallback(() => {
+    if (!hasSubjects || !currentSubject) return;
     setIsRunning(false);
 
     if (soundEnabled) {
@@ -163,14 +166,14 @@ export function StudyTimer({
 
     // Reseta para o próximo bloco
     setTimeLeft(totalSeconds);
-  }, [currentSubject?.block_minutes, currentSubject?.blocks, onCompleteBlock, soundEnabled, timeLeft]);
+  }, [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, timeLeft]);
 
   // Tick do cronômetro desacoplado para não recriar a cada segundo
   const handleCompleteRef = useRef(handleComplete);
   handleCompleteRef.current = handleComplete;
 
   useEffect(() => {
-    if (!isRunning) return;
+    if (!isRunning || !hasSubjects) return;
 
     const interval = setInterval(() => {
       setTimeLeft((prev) => {
@@ -183,15 +186,17 @@ export function StudyTimer({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isRunning]);
+  }, [isRunning, hasSubjects]);
 
   // Alterna Iniciar / Pausar Cronômetro
   const handleToggleTimer = () => {
+    if (!hasSubjects) return;
     setIsRunning((prev) => !prev);
   };
 
   // Reiniciar Cronômetro
   const handleRestartTimer = () => {
+    if (!hasSubjects) return;
     setIsRunning(false);
     const mins = currentSubject?.block_minutes || 15;
     setTimeLeft(mins * 60);
@@ -331,7 +336,8 @@ export function StudyTimer({
         {/* 1. Iniciar / Pausar Cronômetro */}
         <button
           onClick={handleToggleTimer}
-          className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs font-bold text-white shadow-lg transition active:scale-[0.98] whitespace-nowrap ${
+          disabled={!hasSubjects}
+          className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs font-bold text-white shadow-lg transition active:scale-[0.98] whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none ${
             isRunning
               ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
               : 'bg-primary hover:bg-primary-hover shadow-primary/30'
@@ -353,7 +359,8 @@ export function StudyTimer({
         {/* 2. Reiniciar Cronômetro */}
         <button
           onClick={handleRestartTimer}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-primary hover:bg-primary-hover py-2.5 px-2 text-xs font-bold text-white shadow-lg shadow-primary/30 transition active:scale-[0.98] whitespace-nowrap"
+          disabled={!hasSubjects}
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-primary hover:bg-primary-hover py-2.5 px-2 text-xs font-bold text-white shadow-lg shadow-primary/30 transition active:scale-[0.98] whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none"
         >
           <RotateCcw className="h-3.5 w-3.5 shrink-0" />
           <span>Reiniciar Cronômetro</span>
@@ -362,7 +369,8 @@ export function StudyTimer({
         {/* 3. Concluir Bloco */}
         <button
           onClick={handleComplete}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-success hover:bg-success-hover py-2.5 px-2 text-xs font-bold text-white shadow-lg shadow-success/25 transition active:scale-[0.98] whitespace-nowrap"
+          disabled={!hasSubjects}
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-success hover:bg-success-hover py-2.5 px-2 text-xs font-bold text-white shadow-lg shadow-success/25 transition active:scale-[0.98] whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none"
         >
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
           <span>Concluir Bloco</span>
