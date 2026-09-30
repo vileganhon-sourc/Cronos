@@ -53,47 +53,92 @@ export function StudyTimer({
     return catalogNotebooks.filter((nb) => nb.subject_code === code);
   }, [catalogNotebooks, currentSubject]);
 
+  const prevSubjectIdRef = useRef<string | null>(null);
+  const prevBlockIdxRef = useRef<number | null>(null);
+
   // Sincroniza o caderno da matéria selecionada com base no bloco atual ou no histórico de ciclos
   useEffect(() => {
-    if (subjectNotebooks.length > 0) {
-      const exists = subjectNotebooks.some((nb) => nb.id === activeNotebookId);
-      if (!exists) {
-        // Encontra o caderno adequado para o bloco em sequência
-        const blockMins = currentSubject?.block_minutes || 15;
-        const currentBlockIdx = Math.min(
-          (currentSubject?.blocks || 4) - 1,
-          Math.floor((currentSubject?.studied_minutes || 0) / blockMins)
-        );
-        const assignedCode = currentSubject?.assigned_notebooks?.[currentBlockIdx];
+    if (!currentSubject || subjectNotebooks.length === 0) {
+      setInternalNotebookId('');
+      return;
+    }
 
-        let targetNb = subjectNotebooks[0];
-        if (assignedCode) {
-          const found = subjectNotebooks.find((nb) => {
-            const code =
-              nb.name.match(/\b(CA\d+)\b/i)?.[1]?.toUpperCase() ||
-              `CA${String(nb.display_order).padStart(2, '0')}`;
-            return code === assignedCode;
-          });
-          if (found) targetNb = found;
-        } else if (currentBlockIdx > 0 && subjectNotebooks[currentBlockIdx]) {
-          targetNb = subjectNotebooks[currentBlockIdx];
-        } else if (currentBlockIdx === 0 && getNextNotebookForSubject && currentSubject) {
-          // Se for o 1º bloco da matéria no ciclo atual, busca o próximo caderno na sequência histórica dos ciclos
-          const sCode = currentSubject.code || currentSubject.name.match(/\(([A-Z]+)\)/)?.[1] || '';
-          const nextSuggested = getNextNotebookForSubject(sCode, activeStudyCycleNumber);
-          if (nextSuggested) {
-            const foundInSubject = subjectNotebooks.find((nb) => nb.id === nextSuggested.id);
-            if (foundInSubject) targetNb = foundInSubject;
+    const blockMins = currentSubject.block_minutes || 15;
+    const currentBlockIdx = Math.min(
+      (currentSubject.blocks || 4) - 1,
+      Math.floor((currentSubject.studied_minutes || 0) / blockMins)
+    );
+
+    const isSubjectChanged = prevSubjectIdRef.current !== currentSubject.id;
+    const isBlockChanged = prevBlockIdxRef.current !== currentBlockIdx;
+    prevSubjectIdRef.current = currentSubject.id;
+    prevBlockIdxRef.current = currentBlockIdx;
+
+    const exists = subjectNotebooks.some((nb) => nb.id === activeNotebookId);
+    const assignedCode = currentSubject.assigned_notebooks?.[currentBlockIdx];
+
+    // Se mudou de matéria, mudou de bloco, ou o caderno ativo atual não pertence à matéria
+    if (isSubjectChanged || isBlockChanged || !exists) {
+      let targetNb: (typeof subjectNotebooks)[0] | undefined;
+
+      // 1. Se este bloco já possui um caderno expressamente gravado
+      if (assignedCode) {
+        targetNb = subjectNotebooks.find((nb) => {
+          const code =
+            nb.name.match(/\b(CA\d+)\b/i)?.[1]?.toUpperCase() ||
+            `CA${String(nb.display_order).padStart(2, '0')}`;
+          return code === assignedCode;
+        });
+      }
+
+      // 2. Se não mudou de matéria e o caderno ativo atual ainda NÃO foi zerado, mantém nele!
+      if (!targetNb && !isSubjectChanged && exists) {
+        const currentActiveNb = subjectNotebooks.find((nb) => nb.id === activeNotebookId);
+        if (currentActiveNb) {
+          const isZerado =
+            currentActiveNb.is_completed ||
+            (currentActiveNb.questions_count > 0 &&
+              (currentActiveNb.questions_solved || 0) >= currentActiveNb.questions_count);
+          if (!isZerado) {
+            targetNb = currentActiveNb;
           }
         }
+      }
 
+      // 3. Se ainda não definiu (zerou caderno, trocou matéria ou 1º acesso):
+      // Usa getNextNotebookForSubject que já sabe continuar se não zerado ou avançar se zerado
+      if (!targetNb && getNextNotebookForSubject && currentSubject) {
+        const sCode = currentSubject.code || currentSubject.name.match(/\(([A-Z]+)\)/)?.[1] || '';
+        const nextSuggested = getNextNotebookForSubject(sCode, activeStudyCycleNumber);
+        if (nextSuggested) {
+          const foundInSubject = subjectNotebooks.find((nb) => nb.id === nextSuggested.id);
+          if (foundInSubject) targetNb = foundInSubject;
+        }
+      }
+
+      // 4. Fallback de segurança
+      if (!targetNb) {
+        targetNb = subjectNotebooks[0];
+      }
+
+      if (targetNb && targetNb.id !== activeNotebookId) {
         setInternalNotebookId(targetNb.id);
         onSelectNotebook?.(targetNb.id);
       }
-    } else {
-      setInternalNotebookId('');
     }
-  }, [subjectNotebooks, activeNotebookId, currentSubject, onSelectNotebook, getNextNotebookForSubject, activeStudyCycleNumber]);
+  }, [
+    subjectNotebooks,
+    activeNotebookId,
+    currentSubject,
+    onSelectNotebook,
+    getNextNotebookForSubject,
+    activeStudyCycleNumber,
+  ]);
+
+  const activeNb = useMemo(
+    () => subjectNotebooks.find((nb) => nb.id === activeNotebookId),
+    [subjectNotebooks, activeNotebookId]
+  );
 
   // Atualiza duração padrão do bloco se a matéria mudar (NÃO depende de isRunning para não resetar no pause!)
   useEffect(() => {
@@ -207,11 +252,34 @@ export function StudyTimer({
 
         {/* Coluna 2: Caderno em Estudo */}
         <div className="rounded-xl border border-border/80 bg-background-elevated/40 p-3 flex flex-col justify-between">
-          <div className="flex items-center gap-2 mb-2">
-            <BookOpen className="h-3.5 w-3.5 text-primary-light" />
-            <span className="text-[11px] font-semibold text-slate-400">
-              Caderno em estudo
-            </span>
+          <div className="flex items-center justify-between mb-2 gap-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <BookOpen className="h-3.5 w-3.5 text-primary-light shrink-0" />
+              <span className="text-[11px] font-semibold text-slate-400 truncate">
+                Caderno em estudo
+              </span>
+            </div>
+            {activeNb && (
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                  activeNb.is_completed ||
+                  (activeNb.questions_count > 0 &&
+                    (activeNb.questions_solved || 0) >= activeNb.questions_count)
+                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                    : (activeNb.questions_solved || 0) > 0
+                    ? 'bg-blue-500/15 text-blue-400 border-blue-500/30'
+                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                }`}
+              >
+                {activeNb.is_completed ||
+                (activeNb.questions_count > 0 &&
+                  (activeNb.questions_solved || 0) >= activeNb.questions_count)
+                  ? `✅ Zerado (${activeNb.questions_solved || activeNb.questions_count}/${activeNb.questions_count})`
+                  : (activeNb.questions_solved || 0) > 0
+                  ? `📖 ${activeNb.questions_solved}/${activeNb.questions_count} resolvidas`
+                  : `⚪ 0/${activeNb.questions_count}`}
+              </span>
+            )}
           </div>
 
           {subjectNotebooks.length === 0 ? (
@@ -227,12 +295,27 @@ export function StudyTimer({
             >
               {subjectNotebooks.map((nb) => {
                 const hasCode = /CA\d+/i.test(nb.name);
-                const label = hasCode
+                const baseLabel = hasCode
                   ? nb.name
                   : `CA${String(nb.display_order).padStart(2, '0')} - ${nb.name}`;
+
+                const solved = nb.questions_solved || 0;
+                const count = nb.questions_count || 100;
+                const isZerado = nb.is_completed || (count > 0 && solved >= count);
+
+                let prefix = '⚪';
+                let suffix = `(0/${count} - Pendente)`;
+                if (isZerado) {
+                  prefix = '✅';
+                  suffix = `(${solved}/${count} - Zerado)`;
+                } else if (solved > 0) {
+                  prefix = '📖';
+                  suffix = `(${solved}/${count} resolvidas)`;
+                }
+
                 return (
                   <option key={nb.id} value={nb.id} className="bg-background-card text-white">
-                    {label}
+                    {prefix} {baseLabel} {suffix}
                   </option>
                 );
               })}

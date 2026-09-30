@@ -160,9 +160,23 @@ export function QuestionsModal({
                     `CA${String(nb.display_order).padStart(2, '0')}`;
                   const shortTitle =
                     nb.name.split(' - ').slice(2).join(' - ') || nb.topics || nb.name;
+                  const solvedCount = nb.questions_solved || 0;
+                  const totalCount = nb.questions_count || 100;
+                  const isZerado = nb.is_completed || (totalCount > 0 && solvedCount >= totalCount);
+
+                  let prefix = '⚪';
+                  let suffix = `(0/${totalCount} - Pendente)`;
+                  if (isZerado) {
+                    prefix = '✅';
+                    suffix = `(${solvedCount}/${totalCount} - Zerado)`;
+                  } else if (solvedCount > 0) {
+                    prefix = '📖';
+                    suffix = `(${solvedCount}/${totalCount} resolvidas)`;
+                  }
+
                   return (
                     <option key={nb.id} value={nb.id} className="bg-background-card">
-                      {caCode} - {shortTitle} ({nb.questions_solved || 0}/{nb.questions_count} resolvidas)
+                      {prefix} {caCode} - {shortTitle} {suffix}
                     </option>
                   );
                 })}

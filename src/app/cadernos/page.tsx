@@ -501,10 +501,17 @@ export default function CadernosPage() {
                                   </div>
                                   <p className="text-[11px] text-slate-400 truncate">{nb.topics}</p>
                                   {nb.questions_solved && nb.questions_solved > 0 ? (
-                                    <p className="text-[10px] text-slate-400 mt-0.5">
-                                      <span className="text-slate-200 font-semibold">{nb.questions_solved}</span> de {nb.questions_count} resolvidas ·{' '}
-                                      <span className="text-emerald-400 font-semibold">{nb.questions_correct || 0} acertos</span>
-                                    </p>
+                                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                      <p className="text-[10px] text-slate-400">
+                                        <span className="text-slate-200 font-semibold">{nb.questions_solved}</span> de {nb.questions_count} resolvidas ·{' '}
+                                        <span className="text-emerald-400 font-semibold">{nb.questions_correct || 0} acertos</span>
+                                      </p>
+                                      {(nb.is_completed || nb.questions_solved >= nb.questions_count) && (
+                                        <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                          Zerado
+                                        </span>
+                                      )}
+                                    </div>
                                   ) : null}
                                 </div>
                               )}

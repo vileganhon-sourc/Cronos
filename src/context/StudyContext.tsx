@@ -499,10 +499,14 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       setCatalogNotebooks((prev) =>
         prev.map((nb) => {
           if (nb.id === notebookId) {
+            const newSolved = (nb.questions_solved || 0) + solved;
+            const newCorrect = (nb.questions_correct || 0) + correct;
+            const isCompleted = nb.questions_count > 0 && newSolved >= nb.questions_count;
             return {
               ...nb,
-              questions_solved: (nb.questions_solved || 0) + solved,
-              questions_correct: (nb.questions_correct || 0) + correct,
+              questions_solved: newSolved,
+              questions_correct: newCorrect,
+              is_completed: isCompleted || Boolean(nb.is_completed),
             };
           }
           return nb;
@@ -513,15 +517,17 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
   const updateNotebookStats = (id: string, solved: number, correct: number) => {
     setCatalogNotebooks((prev) =>
-      prev.map((nb) =>
-        nb.id === id
-          ? {
-              ...nb,
-              questions_solved: Math.max(0, solved),
-              questions_correct: Math.max(0, Math.min(solved, correct)),
-            }
-          : nb
-      )
+      prev.map((nb) => {
+        if (nb.id !== id) return nb;
+        const safeSolved = Math.max(0, solved);
+        const isCompleted = nb.questions_count > 0 && safeSolved >= nb.questions_count;
+        return {
+          ...nb,
+          questions_solved: safeSolved,
+          questions_correct: Math.max(0, Math.min(safeSolved, correct)),
+          is_completed: isCompleted,
+        };
+      })
     );
   };
 
@@ -606,7 +612,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   };
 
   /**
-   * Obtém o último caderno estudado de uma disciplina em ciclos anteriores (ou em todos os ciclos)
+   * Obtém o último caderno estudado de uma disciplina no ciclo atual ou em ciclos anteriores
    */
   const getLastStudiedNotebookForSubject = (
     subjectCode: string,
@@ -614,13 +620,34 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   ): string | null => {
     const code = subjectCode.trim().toUpperCase();
 
-    // Filtra ciclos anteriores ao atual (se currentCycleNumber for passado), ordenados decrescente
+    // 1. Procura primeiro no ciclo atual (se currentCycleNumber for passado)
+    if (currentCycleNumber) {
+      const curCycle = cycles.find((c) => c.cycle_number === currentCycleNumber);
+      if (curCycle) {
+        const sub = curCycle.subjects.find((s) => s.code?.toUpperCase() === code);
+        if (sub && sub.assigned_notebooks && sub.assigned_notebooks.length > 0) {
+          const blockMins = sub.block_minutes || 15;
+          const completedBlocks = Math.floor((sub.studied_minutes || 0) / blockMins);
+          // Do bloco atual/concluído para trás
+          const startIdx = Math.min(completedBlocks, sub.assigned_notebooks.length - 1);
+          for (let i = startIdx; i >= 0; i--) {
+            if (sub.assigned_notebooks[i]) return sub.assigned_notebooks[i];
+          }
+          // Qualquer caderno atribuído registrado no ciclo atual
+          for (let i = sub.assigned_notebooks.length - 1; i >= 0; i--) {
+            if (sub.assigned_notebooks[i]) return sub.assigned_notebooks[i];
+          }
+        }
+      }
+    }
+
+    // 2. Filtra ciclos anteriores ao atual, ordenados decrescente
     const candidateCycles = [...cycles]
       .filter((c) => (currentCycleNumber ? c.cycle_number < currentCycleNumber : true))
       .sort((a, b) => b.cycle_number - a.cycle_number);
 
     for (const c of candidateCycles) {
-      const sub = c.subjects.find((s) => s.code.toUpperCase() === code);
+      const sub = c.subjects.find((s) => s.code?.toUpperCase() === code);
       if (!sub) continue;
 
       const blockMins = sub.block_minutes || 15;
@@ -641,11 +668,27 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    // 3. Fallback: verifica no catálogo de cadernos qual foi o último com questões resolvidas ou concluído
+    const subjectNbs = catalogNotebooks
+      .filter((nb) => nb.subject_code.toUpperCase() === code)
+      .sort((a, b) => a.display_order - b.display_order);
+
+    for (let i = subjectNbs.length - 1; i >= 0; i--) {
+      const nb = subjectNbs[i];
+      if ((nb.questions_solved || 0) > 0 || nb.is_completed) {
+        const match = nb.name.match(/\b(CA\d+)\b/i);
+        return match ? match[1].toUpperCase() : `CA${String(nb.display_order).padStart(2, '0')}`;
+      }
+    }
+
     return null;
   };
 
   /**
-   * Obtém o próximo caderno sugerido na sequência do catálogo para a matéria
+   * Obtém o próximo caderno sugerido na sequência do catálogo para a matéria.
+   * Se o caderno em estudo ainda não foi zerado (questions_solved < questions_count),
+   * MANTÉM o mesmo caderno para que o estudante continue no próximo bloco até zerar!
+   * Apenas quando zerar (questions_solved >= questions_count), avança para o próximo pendente.
    */
   const getNextNotebookForSubject = (
     subjectCode: string,
@@ -660,22 +703,62 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
     const lastCode = getLastStudiedNotebookForSubject(code, currentCycleNumber);
     if (!lastCode) {
-      return subjectNbs[0];
+      // Se nenhum caderno foi estudado, procura o primeiro não zerado
+      const firstPending = subjectNbs.find(
+        (nb) => !nb.is_completed && (nb.questions_solved || 0) < (nb.questions_count || 1)
+      );
+      return firstPending || subjectNbs[0];
     }
 
     // Localiza o caderno no catálogo correspondente ao lastCode
-    const lastIdx = subjectNbs.findIndex((nb) => {
+    const currentIdx = subjectNbs.findIndex((nb) => {
       const match = nb.name.match(/\b(CA\d+)\b/i);
       const nbCode = match ? match[1].toUpperCase() : `CA${String(nb.display_order).padStart(2, '0')}`;
       return nbCode === lastCode.toUpperCase();
     });
 
-    if (lastIdx !== -1 && lastIdx + 1 < subjectNbs.length) {
-      return subjectNbs[lastIdx + 1];
+    if (currentIdx === -1) {
+      const firstPending = subjectNbs.find(
+        (nb) => !nb.is_completed && (nb.questions_solved || 0) < (nb.questions_count || 1)
+      );
+      return firstPending || subjectNbs[0];
     }
 
-    // Se já tiver chegado ao último caderno ou não encontrado, retorna o primeiro
-    return subjectNbs[0];
+    const currentNb = subjectNbs[currentIdx];
+    const isZerado =
+      currentNb.is_completed ||
+      (currentNb.questions_count > 0 && (currentNb.questions_solved || 0) >= currentNb.questions_count);
+
+    // REGRA DE CONTINUIDADE:
+    // Se o caderno atual NÃO foi zerado ainda, CONTINUA nele no próximo bloco!
+    if (!isZerado) {
+      return currentNb;
+    }
+
+    // Se o caderno atual FOI zerado, procura o próximo caderno pendente na ordem a partir dele
+    for (let i = currentIdx + 1; i < subjectNbs.length; i++) {
+      const nextNb = subjectNbs[i];
+      const nextZerado =
+        nextNb.is_completed ||
+        (nextNb.questions_count > 0 && (nextNb.questions_solved || 0) >= nextNb.questions_count);
+      if (!nextZerado) {
+        return nextNb;
+      }
+    }
+
+    // Se todos a partir de currentIdx estiverem zerados, busca algum anterior que não esteja zerado
+    for (let i = 0; i < currentIdx; i++) {
+      const prevNb = subjectNbs[i];
+      const prevZerado =
+        prevNb.is_completed ||
+        (prevNb.questions_count > 0 && (prevNb.questions_solved || 0) >= prevNb.questions_count);
+      if (!prevZerado) {
+        return prevNb;
+      }
+    }
+
+    // Se absolutamente TODOS os cadernos da matéria estão zerados, retorna o atual
+    return currentNb;
   };
 
   const createCycle = (name: string, description = '') => {
