@@ -82,6 +82,11 @@ export function Navbar({
           <button
             onClick={onToggleSound}
             aria-label="Alternar Alerta Sonoro"
+            title={
+              soundEnabled
+                ? 'Alertas sonoros ativados (clique para mutar)'
+                : 'Alertas sonoros mutados (clique para ativar e testar o sino)'
+            }
             className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background-card text-slate-300 transition hover:border-border-hover hover:text-white"
           >
             {soundEnabled ? (

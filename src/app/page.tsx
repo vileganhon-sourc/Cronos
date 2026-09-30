@@ -19,6 +19,8 @@ export default function Home() {
     activeCycle,
     activeCycleSubjects,
     catalogNotebooks,
+    soundEnabled,
+    toggleSound,
     recordStudyTime,
     recordQuestions,
     unlockNextCycle,
@@ -30,7 +32,6 @@ export default function Home() {
   const [selectedNotebookId, setSelectedNotebookId] = useState<string>('');
 
   // Configurações do Usuário
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [hideCompleted, setHideCompleted] = useState<boolean>(false);
 
   // Modais
@@ -220,7 +221,7 @@ export default function Home() {
       {/* Top Navbar */}
       <Navbar
         soundEnabled={soundEnabled}
-        onToggleSound={() => setSoundEnabled(!soundEnabled)}
+        onToggleSound={toggleSound}
         onOpenQuestionsModal={() => setIsQuestionsModalOpen(true)}
       />
 

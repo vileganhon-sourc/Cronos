@@ -21,13 +21,14 @@ import {
 } from 'lucide-react';
 
 export default function ConfigurarCiclosPage() {
-  const [soundEnabled, setSoundEnabled] = useState(true);
   const [isQuestionsModalOpen, setIsQuestionsModalOpen] = useState(false);
 
   const {
     catalogSubjects,
     catalogNotebooks,
     cycles,
+    soundEnabled,
+    toggleSound,
     addSubjectToCycle,
     removeSubjectFromCycle,
     updateCycleSubjectBlocks,
@@ -122,7 +123,7 @@ export default function ConfigurarCiclosPage() {
       {/* Navbar Superior */}
       <Navbar
         soundEnabled={soundEnabled}
-        onToggleSound={() => setSoundEnabled(!soundEnabled)}
+        onToggleSound={toggleSound}
         onOpenQuestionsModal={() => setIsQuestionsModalOpen(true)}
       />
 

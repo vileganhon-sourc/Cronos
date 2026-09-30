@@ -24,7 +24,6 @@ import {
 } from 'lucide-react';
 
 export default function CadernosPage() {
-  const [soundEnabled, setSoundEnabled] = useState(true);
   const [isQuestionsModalOpen, setIsQuestionsModalOpen] = useState(false);
   const [selectedSubjectIdForModal, setSelectedSubjectIdForModal] = useState<string>('');
   const [selectedNotebookIdForModal, setSelectedNotebookIdForModal] = useState<string>('');
@@ -40,6 +39,8 @@ export default function CadernosPage() {
     catalogSubjects,
     catalogNotebooks,
     activeCycleSubjects,
+    soundEnabled,
+    toggleSound,
     getSubjectRetention,
     addCatalogSubject,
     updateCatalogSubject,
@@ -191,7 +192,7 @@ export default function CadernosPage() {
       {/* Navbar Superior */}
       <Navbar
         soundEnabled={soundEnabled}
-        onToggleSound={() => setSoundEnabled(!soundEnabled)}
+        onToggleSound={toggleSound}
         onOpenQuestionsModal={() => openQuestionsModal()}
       />
 

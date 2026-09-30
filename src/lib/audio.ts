@@ -1,86 +1,150 @@
 /**
  * Sintetizador de áudio harmônico usando a Web Audio API nativa.
- * Garante alertas sonoros nítidos sem dependência de arquivos mp3 externos.
+ * Garante alertas sonoros nítidos sem dependência de arquivos mp3 externos
+ * e desbloqueia o AudioContext nas interações do usuário.
  */
 
 class SoundEffects {
   private ctx: AudioContext | null = null;
 
-  private getContext(): AudioContext | null {
+  public init(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      this.ctx.resume().catch(() => {});
     }
     return this.ctx;
   }
 
-  /**
-   * Alerta harmônico de término de bloco de 15 minutos (sino zen tibetano suave).
-   */
-  playBlockComplete() {
-    const ctx = this.getContext();
+  private async withContext(fn: (ctx: AudioContext) => void) {
+    const ctx = this.init();
     if (!ctx) return;
 
-    const now = ctx.currentTime;
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    const gainNode = ctx.createGain();
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch (e) {
+        console.warn('AudioContext resume falhou:', e);
+      }
+    }
 
-    osc1.type = 'sine';
-    osc2.type = 'triangle';
+    try {
+      fn(ctx);
+    } catch (e) {
+      console.warn('Erro ao reproduzir efeito sonoro:', e);
+    }
+  }
 
-    // Frequências da nota Mi (E5 ~ 659.25Hz e harmônico B5 ~ 987.77Hz)
-    osc1.frequency.setValueAtTime(659.25, now);
-    osc2.frequency.setValueAtTime(987.77, now);
+  /**
+   * Som de teste rápido ao ligar o áudio no Navbar (confirmação auditiva imediata).
+   */
+  playTestSound() {
+    this.withContext((ctx) => {
+      const now = ctx.currentTime;
+      const notes = [
+        { freq: 523.25, start: now, duration: 0.12 }, // C5
+        { freq: 783.99, start: now + 0.1, duration: 0.28 }, // G5
+      ];
 
-    // Fade-in rápido e decaimento suave
-    gainNode.gain.setValueAtTime(0, now);
-    gainNode.gain.linearRampToValueAtTime(0.25, now + 0.05);
-    gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 2.5);
+      notes.forEach(({ freq, start, duration }) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
 
-    osc1.connect(gainNode);
-    osc2.connect(gainNode);
-    gainNode.connect(ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
 
-    osc1.start(now);
-    osc2.start(now);
-    osc1.stop(now + 2.5);
-    osc2.stop(now + 2.5);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(0.4, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(start);
+        osc.stop(start + duration);
+      });
+    });
+  }
+
+  /**
+   * Alerta harmônico de término de bloco de estudo (sino zen tibetano suave).
+   */
+  playBlockComplete() {
+    this.withContext((ctx) => {
+      const now = ctx.currentTime;
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const gainNode = ctx.createGain();
+
+      osc1.type = 'sine';
+      osc2.type = 'triangle';
+
+      // Frequências harmônicas da nota Mi (E5 ~ 659.25Hz e Si B5 ~ 987.77Hz)
+      osc1.frequency.setValueAtTime(659.25, now);
+      osc2.frequency.setValueAtTime(987.77, now);
+
+      // Volume equilibrado (0.5) com fade-in rápido e decaimento suave de 2.5s
+      gainNode.gain.setValueAtTime(0.001, now);
+      gainNode.gain.linearRampToValueAtTime(0.5, now + 0.04);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 2.5);
+
+      osc1.connect(gainNode);
+      osc2.connect(gainNode);
+      gainNode.connect(ctx.destination);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + 2.5);
+      osc2.stop(now + 2.5);
+    });
   }
 
   /**
    * Toque de celebração ao concluir o ciclo completo (acorde triunfal maior).
    */
   playCycleVictory() {
-    const ctx = this.getContext();
-    if (!ctx) return;
+    this.withContext((ctx) => {
+      const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
+      notes.forEach((freq, idx) => {
+        const now = ctx.currentTime + idx * 0.12;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
 
-    const notes = [523.25, 659.25, 783.99, 1046.50]; // Acorde C maior (C5, E5, G5, C6)
-    notes.forEach((freq, idx) => {
-      const now = ctx.currentTime + idx * 0.12;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
 
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.45, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
 
-      gain.gain.setValueAtTime(0, now);
-      gain.gain.linearRampToValueAtTime(0.2, now + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
 
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start(now);
-      osc.stop(now + 1.8);
+        osc.start(now);
+        osc.stop(now + 1.8);
+      });
     });
   }
 }
 
 export const soundEffects = new SoundEffects();
+
+// Desbloqueia o AudioContext no primeiro clique/toque na página
+if (typeof window !== 'undefined') {
+  const unlock = () => {
+    soundEffects.init();
+    window.removeEventListener('click', unlock);
+    window.removeEventListener('keydown', unlock);
+    window.removeEventListener('touchstart', unlock);
+  };
+  window.addEventListener('click', unlock, { once: true, passive: true });
+  window.addEventListener('keydown', unlock, { once: true, passive: true });
+  window.addEventListener('touchstart', unlock, { once: true, passive: true });
+}

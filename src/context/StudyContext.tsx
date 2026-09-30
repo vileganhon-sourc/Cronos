@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { INITIAL_NOTEBOOKS, NotebookItem } from '@/data/initialNotebooks';
 import { CycleSubject } from '@/types/database';
+import { soundEffects } from '@/lib/audio';
 
 export interface CatalogSubject {
   code: string;
@@ -96,6 +97,8 @@ interface StudyContextType {
   setActiveStudyCycleNumber: (n: number) => void;
   activeCycle: StudyCycleConfig;
   activeCycleSubjects: CycleSubject[];
+  soundEnabled: boolean;
+  toggleSound: () => void;
   recordStudyTime: (cycleNumber: number, subjectId: string, minutes: number) => void;
   recordQuestions: (
     cycleNumber: number,
@@ -156,6 +159,7 @@ const STORAGE_KEYS = {
   NOTEBOOKS: 'cronos_catalog_notebooks_v1',
   CYCLES: 'cronos_cycles_v1',
   ACTIVE_CYCLE_NUM: 'cronos_active_study_cycle_num_v1',
+  SOUND_ENABLED: 'cronos_sound_enabled_v1',
 };
 
 export function StudyProvider({ children }: { children: React.ReactNode }) {
@@ -163,6 +167,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [catalogNotebooks, setCatalogNotebooks] = useState<NotebookItem[]>(INITIAL_NOTEBOOKS);
   const [cycles, setCycles] = useState<StudyCycleConfig[]>(INITIAL_CYCLES_STATE);
   const [activeStudyCycleNumber, setActiveStudyCycleNumberState] = useState<number>(1);
+  const [soundEnabled, setSoundEnabledState] = useState<boolean>(true);
   const [isHydrated, setIsHydrated] = useState(false);
 
   // Carrega do localStorage no browser
@@ -172,15 +177,33 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const savedNbs = localStorage.getItem(STORAGE_KEYS.NOTEBOOKS);
       const savedCycles = localStorage.getItem(STORAGE_KEYS.CYCLES);
       const savedActiveNum = localStorage.getItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM);
+      const savedSound = localStorage.getItem(STORAGE_KEYS.SOUND_ENABLED);
 
       if (savedSubs) setCatalogSubjects(JSON.parse(savedSubs));
       if (savedNbs) setCatalogNotebooks(JSON.parse(savedNbs));
       if (savedCycles) setCycles(JSON.parse(savedCycles));
       if (savedActiveNum) setActiveStudyCycleNumberState(Number(savedActiveNum) || 1);
+      if (savedSound !== null) setSoundEnabledState(savedSound === 'true');
     } catch (e) {
       console.warn('Erro ao carregar dados do localStorage:', e);
     }
     setIsHydrated(true);
+  }, []);
+
+  const toggleSound = useCallback(() => {
+    setSoundEnabledState((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_KEYS.SOUND_ENABLED, String(next));
+      } catch (e) {
+        console.warn('Erro ao salvar preferência de som:', e);
+      }
+      if (next) {
+        // Toca confirmação sonora imediata ao ligar
+        soundEffects.playTestSound();
+      }
+      return next;
+    });
   }, []);
 
   // Salva no localStorage quando alterado
@@ -698,6 +721,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         setActiveStudyCycleNumber,
         activeCycle,
         activeCycleSubjects,
+        soundEnabled,
+        toggleSound,
         recordStudyTime,
         recordQuestions,
         unlockNextCycle,
