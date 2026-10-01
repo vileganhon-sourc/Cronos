@@ -4,6 +4,7 @@ import React from 'react';
 import { Check, Eye, EyeOff, Lock, RotateCw, BookOpen } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 import { NotebookItem } from '@/data/initialNotebooks';
+import { resolveSubjectCode } from '@/context/StudyContext';
 
 interface ActiveCycleQueueProps {
   cycleName?: string;
@@ -160,13 +161,17 @@ export function ActiveCycleQueue({
               return `${m}m`;
             };
 
-            const sCode = subject.code || subject.name.match(/\(([A-Z]+)\)/)?.[1] || '';
+            const sCode = subject.code || resolveSubjectCode(subject.name, subject.display_order);
 
             // Determina o último caderno estudado daquela disciplina (do ciclo atual ou de ciclos anteriores)
             let lastStudiedCode =
               completedBlocks > 0
-                ? subject.assigned_notebooks?.[completedBlocks - 1]
-                : subject.assigned_notebooks?.[0] || (isPointer && selectedNotebookCode ? selectedNotebookCode : null);
+                ? (subject.assigned_notebooks?.[completedBlocks - 1] ||
+                   subject.assigned_notebooks?.[0] ||
+                   (getLastStudiedNotebookForSubject && sCode ? getLastStudiedNotebookForSubject(sCode, activeCycleNumber) : null))
+                : (subject.assigned_notebooks?.[0] ||
+                   (getLastStudiedNotebookForSubject && sCode ? getLastStudiedNotebookForSubject(sCode, activeCycleNumber) : null) ||
+                   (isPointer && selectedNotebookCode ? selectedNotebookCode : null));
 
             // Se ainda não houve blocos estudados no ciclo atual, busca o histórico de ciclos anteriores
             if (completedBlocks === 0 && getLastStudiedNotebookForSubject && sCode) {

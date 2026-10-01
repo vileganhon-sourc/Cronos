@@ -543,48 +543,49 @@ export default function DesempenhoPage() {
                 <CheckCircle2 className="h-4 w-4" />
               </div>
             </div>
-            <div className="mt-3 flex items-center gap-2.5">
-              {/* Mini Anel Donut */}
-              <div className="relative flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center">
-                <svg className="h-10 w-10 sm:h-11 sm:w-11 -rotate-90 transform" viewBox="0 0 40 40">
-                  <circle
-                    cx="20"
-                    cy="20"
-                    r="15"
-                    stroke="#26223D"
-                    strokeWidth="4"
-                    fill="transparent"
-                  />
-                  <circle
-                    cx="20"
-                    cy="20"
-                    r="15"
-                    stroke="#8B5CF6"
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                    fill="transparent"
-                    strokeDasharray={2 * Math.PI * 15}
-                    strokeDashoffset={2 * Math.PI * 15 * (1 - metrics.accuracyRate / 100)}
-                    className="drop-shadow-[0_0_6px_rgba(139,92,246,0.6)]"
-                  />
-                </svg>
-              </div>
+            <div className="mt-3">
+              <div className="flex items-center gap-2">
+                {/* Mini Anel Donut */}
+                <div className="relative flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center">
+                  <svg className="h-7 w-7 sm:h-8 sm:w-8 -rotate-90 transform" viewBox="0 0 40 40">
+                    <circle
+                      cx="20"
+                      cy="20"
+                      r="15"
+                      stroke="#26223D"
+                      strokeWidth="4"
+                      fill="transparent"
+                    />
+                    <circle
+                      cx="20"
+                      cy="20"
+                      r="15"
+                      stroke="#8B5CF6"
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                      fill="transparent"
+                      strokeDasharray={2 * Math.PI * 15}
+                      strokeDashoffset={2 * Math.PI * 15 * (1 - metrics.accuracyRate / 100)}
+                      className="drop-shadow-[0_0_6px_rgba(139,92,246,0.6)]"
+                    />
+                  </svg>
+                </div>
 
-              <div>
                 <p className="text-xl sm:text-2xl font-extrabold text-white tracking-tight leading-none whitespace-nowrap">
                   {metrics.accuracyRate}%
                 </p>
-                <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-400 whitespace-nowrap">
-                  <span>
-                    {metrics.displaySolved === 0
-                      ? 'Aguardando registros'
-                      : metrics.accuracyRate >= 80
-                      ? 'Excelente aproveitamento'
-                      : metrics.accuracyRate >= 60
-                      ? 'Atenção recomendada'
-                      : 'Ponto de atenção'}
-                  </span>
-                </div>
+              </div>
+
+              <div className="mt-1 flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-emerald-400 whitespace-nowrap">
+                <span>
+                  {metrics.displaySolved === 0
+                    ? 'Aguardando registros'
+                    : metrics.accuracyRate >= 80
+                    ? 'Excelente aproveitamento'
+                    : metrics.accuracyRate >= 60
+                    ? 'Atenção recomendada'
+                    : 'Ponto de atenção'}
+                </span>
               </div>
             </div>
           </div>

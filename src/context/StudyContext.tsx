@@ -120,7 +120,12 @@ interface StudyContextType {
   activeCycleSubjects: CycleSubject[];
   soundEnabled: boolean;
   toggleSound: () => void;
-  recordStudyTime: (cycleNumber: number, subjectId: string, minutes: number) => void;
+  recordStudyTime: (
+    cycleNumber: number,
+    subjectId: string,
+    minutes: number,
+    notebookCode?: string
+  ) => void;
   recordQuestions: (
     cycleNumber: number,
     subjectId: string,
@@ -189,6 +194,26 @@ const STORAGE_KEYS = {
   QUESTION_RECORDS: 'cronos_question_records_v1',
 };
 
+export const resolveSubjectCode = (name?: string, order?: number, existingCode?: string): string => {
+  if (existingCode && existingCode !== 'MAT') return existingCode.toUpperCase();
+  if (!name) return 'MAT';
+  const match = name.match(/\(([A-Z]+)\)$/i);
+  if (match) return match[1].toUpperCase();
+  const clean = name.toLowerCase().trim();
+  if (clean.includes('portugues') || clean.includes('português')) return 'LP';
+  if (clean.includes('administrativ')) return 'DA';
+  if (clean.includes('constitucional')) return 'DC';
+  if (clean.includes('processual penal militar')) return 'DPPM';
+  if (clean.includes('penal militar')) return 'DPM';
+  if (clean.includes('processual penal')) return 'DPP';
+  if (clean.includes('penal')) return 'DP';
+  if (clean.includes('logico') || clean.includes('lógica') || clean.includes('raciocinio') || clean.includes('raciocínio')) return 'RL';
+  if (clean.includes('informatica') || clean.includes('informática')) return 'IN';
+  const orderMap: Record<number, string> = { 1: 'LP', 2: 'DA', 3: 'DC', 4: 'DP', 5: 'RL' };
+  if (order && orderMap[order]) return orderMap[order];
+  return 'MAT';
+};
+
 export function StudyProvider({ children }: { children: React.ReactNode }) {
   const supabase = useMemo(() => createClient(), []);
   const [userId, setUserId] = useState<string | null>(null);
@@ -208,18 +233,67 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   // Carrega dados completos do Supabase para o usuário logado
   const loadUserDataFromSupabase = useCallback(async (uid: string) => {
     try {
-      // 1. Carrega ciclos e disciplinas da nuvem
-      const { data: dbCycles } = await supabase
-        .from('study_cycles')
-        .select('*')
-        .eq('user_id', uid)
-        .order('cycle_number', { ascending: true });
+      // 1. Carrega ciclos, disciplinas, sessões e histórico da nuvem
+      const [
+        { data: dbCycles },
+        { data: dbSubjects },
+        { data: dbSessions },
+        { data: dbQuestions },
+        { data: dbSettings },
+      ] = await Promise.all([
+        supabase
+          .from('study_cycles')
+          .select('*')
+          .eq('user_id', uid)
+          .order('cycle_number', { ascending: true }),
+        supabase
+          .from('cycle_subjects')
+          .select('*')
+          .eq('user_id', uid)
+          .order('display_order', { ascending: true }),
+        supabase
+          .from('study_sessions')
+          .select('subject_id, duration_seconds')
+          .eq('user_id', uid),
+        supabase
+          .from('question_records')
+          .select('*')
+          .eq('user_id', uid)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('user_cycle_settings')
+          .select('*')
+          .eq('user_id', uid)
+          .maybeSingle(),
+      ]);
 
-      const { data: dbSubjects } = await supabase
-        .from('cycle_subjects')
-        .select('*')
-        .eq('user_id', uid)
-        .order('display_order', { ascending: true });
+      // Mapa de minutos estudados acumulados por matéria a partir das sessões reais
+      const sessionMinutesMap: Record<string, number> = {};
+      if (dbSessions && dbSessions.length > 0) {
+        dbSessions.forEach((sess) => {
+          const mins = Math.round((sess.duration_seconds || 0) / 60);
+          sessionMinutesMap[sess.subject_id] = (sessionMinutesMap[sess.subject_id] || 0) + mins;
+        });
+      }
+
+      // Lê dados locais existentes para restauração e cicatrização de sincronização
+      let localCyclesCache: StudyCycleConfig[] = [];
+      try {
+        const savedCyclesStr = localStorage.getItem(STORAGE_KEYS.CYCLES);
+        if (savedCyclesStr) {
+          const parsed = JSON.parse(savedCyclesStr);
+          if (Array.isArray(parsed)) localCyclesCache = parsed;
+        }
+      } catch {}
+
+      let localSubjectsCache: CatalogSubject[] = [];
+      try {
+        const savedSubsStr = localStorage.getItem(STORAGE_KEYS.SUBJECTS);
+        if (savedSubsStr) {
+          const parsed = JSON.parse(savedSubsStr);
+          if (Array.isArray(parsed)) localSubjectsCache = parsed;
+        }
+      } catch {}
 
       let currentDbSubjects = dbSubjects || [];
 
@@ -259,25 +333,99 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         const assembledCycles: StudyCycleConfig[] = dbCycles.map((c) => {
           const subjectsForCycle = currentDbSubjects.filter((s) => s.cycle_id === c.id);
           const mappedSubjects: CycleSubjectItem[] = subjectsForCycle.map((s) => {
-            const blockMins = s.block_minutes || 15;
+            // Decodifica metadados em s.notes se houver
+            let meta: {
+              code?: string;
+              assigned_notebooks?: string[];
+              is_revision?: boolean;
+              block_minutes?: number;
+              last_studied?: string;
+            } = {};
+
+            if (s.notes) {
+              try {
+                if (s.notes.startsWith('{') || s.notes.startsWith('[')) {
+                  const parsed = JSON.parse(s.notes);
+                  if (Array.isArray(parsed)) {
+                    meta.assigned_notebooks = parsed;
+                  } else {
+                    meta = parsed;
+                  }
+                }
+              } catch {}
+            }
+
+            const blockMins = s.block_minutes || meta.block_minutes || 15;
             const blocks = s.blocks || Math.max(1, Math.round(s.allocated_minutes / blockMins));
-            const code = s.code || s.name.match(/\(([^)]+)\)$/)?.[1] || 'MAT';
+            const code = resolveSubjectCode(s.name, s.display_order, s.code || meta.code);
+
+            // Reconciliação do tempo estudado (evita zerar acidentalmente)
+            const dbStudied = s.studied_minutes || 0;
+            const sessStudied = sessionMinutesMap[s.id] || 0;
+            let localStudied = 0;
+            let localAssignments: string[] = [];
+
+            for (const lc of localCyclesCache) {
+              const lSub = lc.subjects?.find((sub) => sub.id === s.id || sub.code === code);
+              if (lSub) {
+                if ((lSub.studied_minutes || 0) > localStudied) {
+                  localStudied = lSub.studied_minutes || 0;
+                }
+                if (lSub.assigned_notebooks && lSub.assigned_notebooks.length > 0) {
+                  localAssignments = lSub.assigned_notebooks;
+                }
+              }
+            }
+
+            const finalStudied = Math.max(dbStudied, sessStudied, localStudied);
+            if (finalStudied > dbStudied && isUUID(s.id)) {
+              supabase
+                .from('cycle_subjects')
+                .update({ studied_minutes: finalStudied })
+                .eq('id', s.id)
+                .then();
+            }
+
+            // Reconciliação dos cadernos atribuídos aos blocos
+            let assignedNotebooks = s.assigned_notebooks || meta.assigned_notebooks || [];
+            if (assignedNotebooks.length === 0 && localAssignments.length > 0) {
+              assignedNotebooks = localAssignments;
+              const newMeta = { ...meta, code, assigned_notebooks: assignedNotebooks };
+              if (isUUID(s.id)) {
+                supabase
+                  .from('cycle_subjects')
+                  .update({ notes: JSON.stringify(newMeta) })
+                  .eq('id', s.id)
+                  .then();
+              }
+            }
+
+            // Reconciliação do nome da matéria customizado pelo usuário
+            const localCatSub = localSubjectsCache.find((cs) => cs.code?.toUpperCase() === code.toUpperCase());
+            const finalName = localCatSub?.name || s.name;
+            if (localCatSub?.name && localCatSub.name !== s.name && isUUID(s.id)) {
+              supabase
+                .from('cycle_subjects')
+                .update({ name: finalName })
+                .eq('id', s.id)
+                .then();
+            }
 
             return {
               id: s.id,
               code,
-              name: s.name,
+              name: finalName,
               group: s.subject_group,
               color: s.color || '#8B5CF6',
               blocks,
               block_minutes: blockMins,
               total_minutes: s.allocated_minutes,
-              studied_minutes: s.studied_minutes || 0,
+              studied_minutes: finalStudied,
               questions_solved: s.questions_solved || 0,
               questions_correct: s.questions_correct || 0,
               display_order: s.display_order,
-              assigned_notebooks: s.assigned_notebooks || [],
-              is_revision: s.is_revision || false,
+              assigned_notebooks: assignedNotebooks,
+              is_revision: s.is_revision || meta.is_revision || false,
             };
           });
 
@@ -293,15 +441,22 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         });
 
         setCycles(assembledCycles);
+
+        // Atualiza catalogSubjects sincronizando com os nomes de disciplinas ativos
+        setCatalogSubjects((prev) =>
+          prev.map((cs) => {
+            const matchInCycles = assembledCycles
+              .flatMap((c) => c.subjects)
+              .find((sub) => sub.code === cs.code);
+            if (matchInCycles && matchInCycles.name !== cs.name) {
+              return { ...cs, name: matchInCycles.name };
+            }
+            return cs;
+          })
+        );
       }
 
       // 2. Carrega histórico de questões
-      const { data: dbQuestions } = await supabase
-        .from('question_records')
-        .select('*')
-        .eq('user_id', uid)
-        .order('created_at', { ascending: false });
-
       if (dbQuestions) {
         // Se houver resquício dos mock records antigos no banco, remove do Supabase
         const mockIds = dbQuestions
@@ -322,24 +477,37 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             !q.notes?.includes('Princípios fundamentais da CF/88.')
         );
         setQuestionRecords(cleanDbQuestions);
+
+        // Atualiza estatísticas dos cadernos com base no histórico real
+        setCatalogNotebooks((prev) =>
+          prev.map((nb) => {
+            const nbRecords = cleanDbQuestions.filter((q) => q.notebook_id === nb.id);
+            if (nbRecords.length > 0) {
+              const solved = nbRecords.reduce((sum, q) => sum + (q.solved || 0), 0);
+              const correct = nbRecords.reduce((sum, q) => sum + (q.correct || 0), 0);
+              const isCompleted = nb.questions_count > 0 && solved >= nb.questions_count;
+              return {
+                ...nb,
+                questions_solved: solved,
+                questions_correct: correct,
+                is_completed: isCompleted || Boolean(nb.is_completed),
+              };
+            }
+            return nb;
+          })
+        );
       } else {
         setQuestionRecords([]);
       }
 
       // 3. Carrega configurações do usuário
-      const { data: dbSettings } = await supabase
-        .from('user_cycle_settings')
-        .select('*')
-        .eq('user_id', uid)
-        .maybeSingle();
-
       if (dbSettings && typeof dbSettings.sound_enabled === 'boolean') {
         setSoundEnabledState(dbSettings.sound_enabled);
       }
     } catch (err) {
       console.error('Falha ao carregar dados do Supabase:', err);
     }
-  }, [supabase]);
+  }, [supabase, isUUID]);
 
   // Monitora sessão e login no Supabase
   useEffect(() => {
@@ -527,10 +695,11 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     return activeCycle.subjects.map((sub, idx) => {
       const blockMins = sub.block_minutes || 15;
       const totalMins = sub.total_minutes || (sub.blocks * blockMins);
+      const code = sub.code || resolveSubjectCode(sub.name, sub.display_order ?? (idx + 1));
       return {
         id: sub.id,
-        code: sub.code,
-        user_id: 'default-user',
+        code,
+        user_id: userId || 'default-user',
         cycle_id: activeCycle.id,
         name: sub.name,
         subject_group: sub.group,
@@ -543,10 +712,11 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         questions_solved: sub.questions_solved || 0,
         questions_correct: sub.questions_correct || 0,
         assigned_notebooks: sub.assigned_notebooks || [],
+        is_revision: sub.is_revision || false,
         created_at: new Date().toISOString(),
       };
     });
-  }, [activeCycle]);
+  }, [activeCycle, userId]);
 
   // A. Ações de Matérias do Acervo
   const addCatalogSubject = (subject: CatalogSubject) => {
@@ -558,25 +728,47 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateCatalogSubject = (code: string, data: Partial<CatalogSubject>) => {
+    const sCode = code.trim().toUpperCase();
+
     setCatalogSubjects((prev) =>
-      prev.map((s) => (s.code === code ? { ...s, ...data } : s))
+      prev.map((s) => (s.code.toUpperCase() === sCode ? { ...s, ...data } : s))
     );
-    if (data.name !== undefined || data.group !== undefined || data.color !== undefined) {
-      setCycles((prev) =>
-        prev.map((c) => ({
-          ...c,
-          subjects: c.subjects.map((sub) =>
-            sub.code === code
-              ? {
-                  ...sub,
-                  name: data.name ?? sub.name,
-                  group: data.group ?? sub.group,
-                  color: data.color ?? sub.color,
-                }
-              : sub
-          ),
-        }))
-      );
+
+    const affectedSubjectIds: string[] = [];
+
+    setCycles((prev) =>
+      prev.map((c) => ({
+        ...c,
+        subjects: c.subjects.map((sub) => {
+          const subCode = (sub.code || resolveSubjectCode(sub.name)).toUpperCase();
+          if (subCode === sCode) {
+            if (isUUID(sub.id)) affectedSubjectIds.push(sub.id);
+            return {
+              ...sub,
+              name: data.name !== undefined ? data.name : sub.name,
+              group: data.group !== undefined ? data.group : sub.group,
+              color: data.color !== undefined ? data.color : sub.color,
+            };
+          }
+          return sub;
+        }),
+      }))
+    );
+
+    // Persistência em nuvem (Supabase)
+    if (userId && affectedSubjectIds.length > 0) {
+      const updatePayload: Record<string, any> = {};
+      if (data.name !== undefined) updatePayload.name = data.name;
+      if (data.group !== undefined) updatePayload.subject_group = data.group;
+      if (data.color !== undefined) updatePayload.color = data.color;
+
+      supabase
+        .from('cycle_subjects')
+        .update(updatePayload)
+        .in('id', affectedSubjectIds)
+        .then(({ error }) => {
+          if (error) console.error('Erro ao atualizar cycle_subjects no Supabase:', error);
+        });
     }
   };
 
@@ -762,8 +954,18 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
-  const recordStudyTime = (cycleNumber: number, subjectId: string, minutes: number) => {
-    let newStudied = 0;
+  const recordStudyTime = (
+    cycleNumber: number,
+    subjectId: string,
+    minutes: number,
+    notebookCode?: string
+  ) => {
+    // Calcula com precisão o tempo anterior a partir do estado atual (nunca zerado!)
+    const targetCycle = cycles.find((c) => c.cycle_number === cycleNumber);
+    const targetSub = targetCycle?.subjects.find((s) => s.id === subjectId);
+    const currentStudied = targetSub?.studied_minutes || 0;
+    const newStudied = currentStudied + minutes;
+
     setCycles((prev) =>
       prev.map((c) => {
         if (c.cycle_number !== cycleNumber) return c;
@@ -771,10 +973,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           ...c,
           subjects: c.subjects.map((sub) => {
             if (sub.id !== subjectId) return sub;
-            newStudied = (sub.studied_minutes || 0) + minutes;
             return {
               ...sub,
-              studied_minutes: newStudied,
+              studied_minutes: (sub.studied_minutes || 0) + minutes,
             };
           }),
         };
@@ -787,9 +988,11 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         .from('cycle_subjects')
         .update({ studied_minutes: newStudied })
         .eq('id', subjectId)
-        .then();
+        .then(({ error }) => {
+          if (error) console.error('Erro ao persistir studied_minutes no Supabase:', error);
+        });
 
-      const activeC = cycles.find((c) => c.cycle_number === cycleNumber);
+      const activeC = targetCycle || cycles.find((c) => c.cycle_number === cycleNumber);
       if (activeC && isUUID(activeC.id)) {
         supabase
           .from('study_sessions')
@@ -800,9 +1003,12 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             duration_seconds: minutes * 60,
             blocks_count: Math.max(1, Math.round(minutes / 15)),
             mode: 'countdown',
+            notes: notebookCode || null,
             completed_at: new Date().toISOString(),
           })
-          .then();
+          .then(({ error }) => {
+            if (error) console.error('Erro ao salvar sessão de estudo no Supabase:', error);
+          });
       }
     }
   };
@@ -1115,6 +1321,11 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     blockIndex: number,
     notebookCode: string
   ) => {
+    let updatedAssignments: string[] = [];
+    let subCode = '';
+    let isRevision = false;
+    let blockMinutes = 15;
+
     setCycles((prev) =>
       prev.map((c) => {
         if (c.cycle_number !== cycleNumber) return c;
@@ -1124,6 +1335,10 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             if (sub.id !== subjectId) return sub;
             const currentAssignments = [...(sub.assigned_notebooks || [])];
             currentAssignments[blockIndex] = notebookCode;
+            updatedAssignments = currentAssignments;
+            subCode = sub.code || resolveSubjectCode(sub.name);
+            isRevision = Boolean(sub.is_revision);
+            blockMinutes = sub.block_minutes || 15;
             return {
               ...sub,
               assigned_notebooks: currentAssignments,
@@ -1132,6 +1347,24 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         };
       })
     );
+
+    // Persistência em nuvem (Supabase) via notes JSON
+    if (userId && isUUID(subjectId)) {
+      const meta = {
+        code: subCode,
+        assigned_notebooks: updatedAssignments,
+        is_revision: isRevision,
+        block_minutes: blockMinutes,
+        last_studied: notebookCode,
+      };
+      supabase
+        .from('cycle_subjects')
+        .update({ notes: JSON.stringify(meta) })
+        .eq('id', subjectId)
+        .then(({ error }) => {
+          if (error) console.error('Erro ao persistir cadernos no Supabase:', error);
+        });
+    }
   };
 
   /**
@@ -1147,7 +1380,10 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     if (currentCycleNumber) {
       const curCycle = cycles.find((c) => c.cycle_number === currentCycleNumber);
       if (curCycle) {
-        const sub = curCycle.subjects.find((s) => s.code?.toUpperCase() === code);
+        const sub = curCycle.subjects.find((s) => {
+          const sCode = (s.code || resolveSubjectCode(s.name)).toUpperCase();
+          return sCode === code;
+        });
         if (sub && sub.assigned_notebooks && sub.assigned_notebooks.length > 0) {
           const blockMins = sub.block_minutes || 15;
           const completedBlocks = Math.floor((sub.studied_minutes || 0) / blockMins);
@@ -1170,7 +1406,10 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       .sort((a, b) => b.cycle_number - a.cycle_number);
 
     for (const c of candidateCycles) {
-      const sub = c.subjects.find((s) => s.code?.toUpperCase() === code);
+      const sub = c.subjects.find((s) => {
+        const sCode = (s.code || resolveSubjectCode(s.name)).toUpperCase();
+        return sCode === code;
+      });
       if (!sub) continue;
 
       const blockMins = sub.block_minutes || 15;
@@ -1191,7 +1430,16 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // 3. Fallback: verifica no catálogo de cadernos qual foi o último com questões resolvidas ou concluído
+    // 3. Fallback: verifica nos registros de resoluções de questões (mais recente primeiro)
+    const qrMatch = questionRecords.find(
+      (qr) => qr.subject_code?.toUpperCase() === code && (qr.notebook_name || qr.notebook_id)
+    );
+    if (qrMatch?.notebook_name) {
+      const match = qrMatch.notebook_name.match(/\b(CA\d+)\b/i);
+      if (match) return match[1].toUpperCase();
+    }
+
+    // 4. Fallback: verifica no catálogo de cadernos qual foi o último com questões resolvidas ou concluído
     const subjectNbs = catalogNotebooks
       .filter((nb) => nb.subject_code.toUpperCase() === code)
       .sort((a, b) => a.display_order - b.display_order);

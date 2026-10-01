@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Play, Pause, CheckCircle2, RotateCcw, Clock, BookOpen } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 import { soundEffects } from '@/lib/audio';
-import { useStudyContext } from '@/context/StudyContext';
+import { useStudyContext, resolveSubjectCode } from '@/context/StudyContext';
 import { SevenSegmentTimer } from './SevenSegmentTimer';
 
 interface StudyTimerProps {
@@ -48,8 +48,7 @@ export function StudyTimer({
     if (!currentSubject) return [];
     const code =
       currentSubject.code ||
-      currentSubject.name.match(/\(([A-Z]+)\)/)?.[1] ||
-      '';
+      resolveSubjectCode(currentSubject.name, currentSubject.display_order);
     return catalogNotebooks.filter((nb) => nb.subject_code === code);
   }, [catalogNotebooks, currentSubject]);
 
@@ -108,7 +107,7 @@ export function StudyTimer({
       // 3. Se ainda não definiu (zerou caderno, trocou matéria ou 1º acesso):
       // Usa getNextNotebookForSubject que já sabe continuar se não zerado ou avançar se zerado
       if (!targetNb && getNextNotebookForSubject && currentSubject) {
-        const sCode = currentSubject.code || currentSubject.name.match(/\(([A-Z]+)\)/)?.[1] || '';
+        const sCode = currentSubject.code || resolveSubjectCode(currentSubject.name, currentSubject.display_order);
         const nextSuggested = getNextNotebookForSubject(sCode, activeStudyCycleNumber);
         if (nextSuggested) {
           const foundInSubject = subjectNotebooks.find((nb) => nb.id === nextSuggested.id);

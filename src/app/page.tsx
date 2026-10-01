@@ -137,31 +137,8 @@ export default function Home() {
 
     const minutesStudied = Math.round(durationSeconds / 60);
 
-    // Atualiza estado no StudyContext
-    recordStudyTime(activeStudyCycleNumber, currentSubject.id, minutesStudied);
-
-    // Gravação no Supabase (se autenticado e com UUIDs válidos)
-    (async () => {
-      try {
-        const isUUID = (str: string) =>
-          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
-        if (!isUUID(activeCycle.id) || !isUUID(currentSubject.id)) return;
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session?.user) return;
-
-        await supabase.from('study_sessions').insert({
-          user_id: session.user.id,
-          cycle_id: activeCycle.id,
-          subject_id: currentSubject.id,
-          duration_seconds: durationSeconds,
-          blocks_count: blocksCount,
-          mode,
-          completed_at: new Date().toISOString(),
-        });
-      } catch (e) {
-        console.warn('Fallback para persistência local:', e);
-      }
-    })();
+    // Atualiza estado no StudyContext e persiste com segurança no Supabase
+    recordStudyTime(activeStudyCycleNumber, currentSubject.id, minutesStudied, currentNotebookCode);
 
     // Verifica se todas as matérias do ciclo atual atingiram 100% (HU-09 & HU-10)
     const isCycleFullyCompleted = activeCycleSubjects.every((sub) => {
