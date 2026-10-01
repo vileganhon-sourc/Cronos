@@ -47,15 +47,27 @@ export default function LoginPage() {
           return;
         }
 
-        if (data.session) {
-          router.push('/');
+        if (data.session && data.user) {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('role, is_approved')
+            .eq('id', data.user.id)
+            .maybeSingle();
+
+          if (profile?.role === 'admin' || profile?.is_approved === true) {
+            router.push('/');
+          } else {
+            router.push('/aguardando-aprovacao');
+          }
           router.refresh();
         } else {
-          setSuccessMessage('Conta criada com sucesso! Verifique seu e-mail para confirmar ou faça login.');
+          setSuccessMessage(
+            'Conta cadastrada com sucesso! Seu acesso está aguardando autorização do Administrador. Assim que aprovado, você poderá fazer login.'
+          );
           setMode('signin');
         }
       } else {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data: loginData, error } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         });
@@ -70,8 +82,23 @@ export default function LoginPage() {
           return;
         }
 
-        router.push('/');
-        router.refresh();
+        if (loginData.user) {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('role, is_approved')
+            .eq('id', loginData.user.id)
+            .maybeSingle();
+
+          if (profile?.role === 'admin' || profile?.is_approved === true) {
+            router.push('/');
+          } else {
+            router.push('/aguardando-aprovacao');
+          }
+          router.refresh();
+        } else {
+          router.push('/');
+          router.refresh();
+        }
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'Ocorreu um erro inesperado. Tente novamente.');
@@ -224,14 +251,6 @@ export default function LoginPage() {
               )}
             </button>
           </form>
-
-          {mode === 'signin' && (
-            <div className="mt-4 text-center">
-              <span className="text-xs text-slate-500">
-                Primeiro acesso? O primeiro usuário cadastrado torna-se o Administrador da plataforma.
-              </span>
-            </div>
-          )}
         </div>
       </div>
     </div>

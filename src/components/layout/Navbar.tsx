@@ -70,9 +70,9 @@ export function Navbar({
       {/* 1. BARRA SUPERIOR (HEADER FIXO NO TOPO)                   */}
       {/* ========================================================= */}
       <header className="sticky top-0 z-40 w-full border-b border-border bg-[#0E0C18]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
           {/* Logo Cronos */}
-          <Link href="/" className="flex items-center gap-2 group">
+          <Link href="/" className="flex items-center gap-2 group shrink-0">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-primary to-[#A78BFA] shadow-[0_0_15px_rgba(139,92,246,0.35)] transition group-hover:scale-105">
               <Clock className="h-5 w-5 text-white" />
             </div>
@@ -80,11 +80,11 @@ export function Navbar({
           </Link>
 
           {/* Navegação Central para Desktop / Tablet (Escondida no Celular) */}
-          <nav className="hidden md:flex items-center gap-1 sm:gap-2">
+          <nav className="hidden md:flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* 1. Estudo Diário */}
             <Link
               href="/"
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 pathname === '/'
                   ? 'bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]'
                   : 'text-slate-400 hover:text-white hover:bg-background-elevated'
@@ -96,7 +96,7 @@ export function Navbar({
             {/* 2. Registrar Questões */}
             <Link
               href="/questoes"
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 pathname === '/questoes'
                   ? 'bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]'
                   : 'text-slate-400 hover:text-white hover:bg-background-elevated'
@@ -108,7 +108,7 @@ export function Navbar({
             {/* 3. Configurar Ciclos */}
             <Link
               href="/configurar-ciclos"
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 pathname === '/configurar-ciclos'
                   ? 'bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]'
                   : 'text-slate-400 hover:text-white hover:bg-background-elevated'
@@ -120,7 +120,7 @@ export function Navbar({
             {/* 4. Matérias e Cadernos */}
             <Link
               href="/cadernos"
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 pathname === '/cadernos'
                   ? 'bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]'
                   : 'text-slate-400 hover:text-white hover:bg-background-elevated'
@@ -132,7 +132,7 @@ export function Navbar({
             {/* 5. Desempenho */}
             <Link
               href="/desempenho"
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 pathname === '/desempenho'
                   ? 'bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]'
                   : 'text-slate-400 hover:text-white hover:bg-background-elevated'
@@ -143,7 +143,7 @@ export function Navbar({
           </nav>
 
           {/* Ações à Direita: Som e Avatar (Sempre 100% visíveis no Desktop e Celular) */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {/* Toggle Som */}
             <button
               onClick={onToggleSound}
@@ -218,6 +218,17 @@ export function Navbar({
                         </span>
                       </div>
                     </div>
+
+                    {userData?.role === 'admin' && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setIsMenuOpen(false)}
+                        className="w-full mb-1 flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/10 transition text-left"
+                      >
+                        <Shield className="h-4 w-4 text-amber-400" />
+                        <span>Gerenciar Usuários</span>
+                      </Link>
+                    )}
 
                     <button
                       type="button"

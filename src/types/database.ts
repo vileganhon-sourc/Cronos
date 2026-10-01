@@ -1,3 +1,14 @@
+export interface UserProfile {
+  id: string;
+  email: string;
+  full_name?: string | null;
+  role: 'user' | 'admin';
+  is_approved: boolean;
+  avatar_url?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface StudyCycle {
   id: string;
   user_id: string;
