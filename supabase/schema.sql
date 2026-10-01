@@ -120,17 +120,17 @@ alter table public.cycle_notebooks enable row level security;
 alter table public.profiles enable row level security;
 alter table public.question_records enable row level security;
 
--- Função auxiliar de Admin
+-- Função auxiliar de Admin (security invoker para conformidade com o Security Advisor)
 create or replace function public.is_admin()
 returns boolean
 language sql
-security definer
+security invoker
 set search_path = public
 stable
 as $$
   select exists (
     select 1 from public.profiles
-    where id = auth.uid() and role = 'admin'
+    where id = (select auth.uid()) and role = 'admin'
   );
 $$;
 

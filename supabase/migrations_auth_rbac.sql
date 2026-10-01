@@ -38,17 +38,17 @@ create index if not exists idx_question_records_subject on public.question_recor
 alter table public.profiles enable row level security;
 alter table public.question_records enable row level security;
 
--- 3. Função auxiliar para checagem de Admin
+-- 3. Função auxiliar para checagem de Admin (security invoker para atender ao Security Advisor)
 create or replace function public.is_admin()
 returns boolean
 language sql
-security definer
+security invoker
 set search_path = public
 stable
 as $$
   select exists (
     select 1 from public.profiles
-    where id = auth.uid() and role = 'admin'
+    where id = (select auth.uid()) and role = 'admin'
   );
 $$;
 
