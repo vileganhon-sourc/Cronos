@@ -55,34 +55,7 @@ export interface QuestionRecord {
   created_at: string;
 }
 
-export const INITIAL_QUESTION_RECORDS: QuestionRecord[] = [
-  {
-    id: 'qr-1',
-    cycle_number: 1,
-    subject_id: 'cs-1',
-    subject_code: 'LP',
-    subject_name: 'Língua Portuguesa (LP)',
-    notebook_id: 'nb-1',
-    notebook_name: 'CA01 - LP - Interpretação e Compreensão de Textos',
-    solved: 100,
-    correct: 88,
-    notes: 'Bateria inicial de questões FCC e FGV.',
-    created_at: new Date(Date.now() - 86400000 * 2).toISOString(),
-  },
-  {
-    id: 'qr-2',
-    cycle_number: 1,
-    subject_id: 'cs-2',
-    subject_code: 'DC',
-    subject_name: 'Direito Constitucional (DC)',
-    notebook_id: 'nb-2',
-    notebook_name: 'CA01 - DC - Teoria da Constituição e Princípios Fundamentais',
-    solved: 100,
-    correct: 86,
-    notes: 'Princípios fundamentais da CF/88.',
-    created_at: new Date(Date.now() - 86400000).toISOString(),
-  },
-];
+export const INITIAL_QUESTION_RECORDS: QuestionRecord[] = [];
 
 export const INITIAL_CATALOG_SUBJECTS: CatalogSubject[] = [
   { code: 'LP', name: 'Língua Portuguesa (LP)', group: 'Linguagem', color: '#8B5CF6' },
@@ -329,34 +302,28 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         .eq('user_id', uid)
         .order('created_at', { ascending: false });
 
-      if (dbQuestions && dbQuestions.length > 0) {
-        setQuestionRecords(dbQuestions);
-      } else {
-        // Migração suave: se o Supabase estiver sem questões mas o PC tiver registros locais, envia para a nuvem
-        const savedQuestions = localStorage.getItem(STORAGE_KEYS.QUESTION_RECORDS);
-        if (savedQuestions) {
-          try {
-            const localQ = JSON.parse(savedQuestions);
-            if (Array.isArray(localQ) && localQ.length > 0) {
-              const rowsToInsert = localQ.map((q: QuestionRecord) => ({
-                user_id: uid,
-                cycle_number: q.cycle_number || 1,
-                subject_id: q.subject_id,
-                subject_code: q.subject_code,
-                subject_name: q.subject_name,
-                notebook_id: q.notebook_id || null,
-                notebook_name: q.notebook_name || null,
-                solved: q.solved,
-                correct: q.correct,
-                notes: q.notes || null,
-                created_at: q.created_at || new Date().toISOString(),
-              }));
-              await supabase.from('question_records').insert(rowsToInsert);
-            }
-          } catch (e) {
-            console.warn('Fallback de migração local:', e);
-          }
+      if (dbQuestions) {
+        // Se houver resquício dos mock records antigos no banco, remove do Supabase
+        const mockIds = dbQuestions
+          .filter(
+            (q) =>
+              q.notes?.includes('Bateria inicial de questões') ||
+              q.notes?.includes('Princípios fundamentais da CF/88.')
+          )
+          .map((q) => q.id);
+
+        if (mockIds.length > 0) {
+          await supabase.from('question_records').delete().in('id', mockIds);
         }
+
+        const cleanDbQuestions = dbQuestions.filter(
+          (q) =>
+            !q.notes?.includes('Bateria inicial de questões') &&
+            !q.notes?.includes('Princípios fundamentais da CF/88.')
+        );
+        setQuestionRecords(cleanDbQuestions);
+      } else {
+        setQuestionRecords([]);
       }
 
       // 3. Carrega configurações do usuário
@@ -482,7 +449,28 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
       if (savedActiveNum) setActiveStudyCycleNumberState(Number(savedActiveNum) || 1);
       if (savedSound !== null) setSoundEnabledState(savedSound === 'true');
-      if (savedQuestions) setQuestionRecords(JSON.parse(savedQuestions));
+      if (savedQuestions) {
+        try {
+          const parsed = JSON.parse(savedQuestions);
+          if (Array.isArray(parsed)) {
+            const cleaned = parsed.filter(
+              (q: any) =>
+                q.id !== 'qr-1' &&
+                q.id !== 'qr-2' &&
+                !q.notes?.includes('Bateria inicial') &&
+                !q.notes?.includes('Princípios fundamentais da CF/88.')
+            );
+            setQuestionRecords(cleaned);
+            localStorage.setItem(STORAGE_KEYS.QUESTION_RECORDS, JSON.stringify(cleaned));
+          } else {
+            setQuestionRecords([]);
+          }
+        } catch {
+          setQuestionRecords([]);
+        }
+      } else {
+        setQuestionRecords([]);
+      }
     } catch (e) {
       console.warn('Erro ao carregar dados do localStorage:', e);
     }
@@ -1043,8 +1031,17 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {
         console.warn('Erro ao salvar questionRecords:', e);
       }
-      if (userId && isUUID(id)) {
-        supabase.from('question_records').delete().eq('id', id).then();
+      if (userId) {
+        if (isUUID(id)) {
+          supabase.from('question_records').delete().eq('id', id).then();
+        } else if (existing.notes) {
+          supabase
+            .from('question_records')
+            .delete()
+            .eq('user_id', userId)
+            .eq('notes', existing.notes)
+            .then();
+        }
       }
       return updated;
     });
