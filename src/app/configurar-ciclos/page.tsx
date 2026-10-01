@@ -40,6 +40,7 @@ export default function ConfigurarCiclosPage() {
   const [activeCycleNumber, setActiveCycleNumber] = useState<number>(1);
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({
     LP: true,
+    DA: true,
     DC: true,
     DP: true,
     RL: true,

@@ -58,7 +58,7 @@ export interface UserCycleSettings {
 export interface CycleNotebook {
   id: string;
   user_id?: string;
-  subject_code: string; // 'LP', 'DC', 'DP', 'RL', 'DPP', 'DPM', 'DPPM', 'IN'
+  subject_code: string; // 'LP', 'DA', 'DC', 'DP', 'RL', 'DPP', 'DPM', 'DPPM', 'IN'
   name: string;
   topics: string;
   questions_count: number;

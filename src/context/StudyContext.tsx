@@ -86,6 +86,7 @@ export const INITIAL_QUESTION_RECORDS: QuestionRecord[] = [
 
 export const INITIAL_CATALOG_SUBJECTS: CatalogSubject[] = [
   { code: 'LP', name: 'Língua Portuguesa (LP)', group: 'Linguagem', color: '#8B5CF6' },
+  { code: 'DA', name: 'Direito Administrativo (DA)', group: 'Jurídico Administrativo', color: '#F97316' },
   { code: 'DC', name: 'Direito Constitucional (DC)', group: 'Jurídico Constitucional', color: '#10B981' },
   { code: 'DP', name: 'Direito Penal (DP)', group: 'Jurídico Substantivo', color: '#F43F5E' },
   { code: 'RL', name: 'Raciocínio Lógico (RL)', group: 'Exatas / Lógica', color: '#06B6D4' },
@@ -100,14 +101,15 @@ export const INITIAL_CYCLES_STATE: StudyCycleConfig[] = [
     id: 'cycle-1',
     cycle_number: 1,
     name: 'Ciclo 1: Base Essencial de Cadernos',
-    description: 'Resolução massiva de cadernos estruturantes (Língua Portuguesa, Constitucional, Penal e Raciocínio Lógico).',
+    description: 'Resolução massiva de cadernos estruturantes (Língua Portuguesa, Direito Administrativo, Constitucional, Penal e Raciocínio Lógico).',
     is_unlocked: true,
     is_completed: false,
     subjects: [
       { id: 'cs-1', code: 'LP', name: 'Língua Portuguesa (LP)', group: 'Linguagem', color: '#8B5CF6', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 1 },
-      { id: 'cs-2', code: 'DC', name: 'Direito Constitucional (DC)', group: 'Jurídico Constitucional', color: '#10B981', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 2 },
-      { id: 'cs-3', code: 'DP', name: 'Direito Penal (DP)', group: 'Jurídico Substantivo', color: '#F43F5E', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 3 },
-      { id: 'cs-4', code: 'RL', name: 'Raciocínio Lógico (RL)', group: 'Exatas / Lógica', color: '#06B6D4', blocks: 3, block_minutes: 15, total_minutes: 45, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 4 },
+      { id: 'cs-da', code: 'DA', name: 'Direito Administrativo (DA)', group: 'Jurídico Administrativo', color: '#F97316', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 2 },
+      { id: 'cs-2', code: 'DC', name: 'Direito Constitucional (DC)', group: 'Jurídico Constitucional', color: '#10B981', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 3 },
+      { id: 'cs-3', code: 'DP', name: 'Direito Penal (DP)', group: 'Jurídico Substantivo', color: '#F43F5E', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 4 },
+      { id: 'cs-4', code: 'RL', name: 'Raciocínio Lógico (RL)', group: 'Exatas / Lógica', color: '#06B6D4', blocks: 3, block_minutes: 15, total_minutes: 45, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 5 },
     ],
   },
   {
@@ -246,9 +248,43 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         .eq('user_id', uid)
         .order('display_order', { ascending: true });
 
+      let currentDbSubjects = dbSubjects || [];
+
       if (dbCycles && dbCycles.length > 0) {
+        const cycle1 = dbCycles.find((c) => c.cycle_number === 1);
+        const hasDA = currentDbSubjects.some(
+          (s) => s.name?.includes('Direito Administrativo') || s.code === 'DA'
+        );
+
+        if (cycle1 && !hasDA) {
+          try {
+            const nextOrder =
+              (currentDbSubjects.filter((s) => s.cycle_id === cycle1.id).length || 4) + 1;
+            const { data: newDASub } = await supabase
+              .from('cycle_subjects')
+              .insert({
+                user_id: uid,
+                cycle_id: cycle1.id,
+                name: 'Direito Administrativo (DA)',
+                subject_group: 'Jurídico Administrativo',
+                color: '#F97316',
+                allocated_minutes: 60,
+                studied_minutes: 0,
+                display_order: nextOrder,
+              })
+              .select()
+              .single();
+
+            if (newDASub) {
+              currentDbSubjects = [...currentDbSubjects, newDASub];
+            }
+          } catch (e) {
+            console.warn('Erro ao auto-inserir DA no Supabase:', e);
+          }
+        }
+
         const assembledCycles: StudyCycleConfig[] = dbCycles.map((c) => {
-          const subjectsForCycle = (dbSubjects || []).filter((s) => s.cycle_id === c.id);
+          const subjectsForCycle = currentDbSubjects.filter((s) => s.cycle_id === c.id);
           const mappedSubjects: CycleSubjectItem[] = subjectsForCycle.map((s) => {
             const blockMins = s.block_minutes || 15;
             const blocks = s.blocks || Math.max(1, Math.round(s.allocated_minutes / blockMins));
@@ -370,9 +406,80 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const savedSound = localStorage.getItem(STORAGE_KEYS.SOUND_ENABLED);
       const savedQuestions = localStorage.getItem(STORAGE_KEYS.QUESTION_RECORDS);
 
-      if (savedSubs) setCatalogSubjects(JSON.parse(savedSubs));
-      if (savedNbs) setCatalogNotebooks(JSON.parse(savedNbs));
-      if (savedCycles) setCycles(JSON.parse(savedCycles));
+      if (savedSubs) {
+        try {
+          const parsed = JSON.parse(savedSubs);
+          if (Array.isArray(parsed)) {
+            const existingCodes = new Set(parsed.map((s: CatalogSubject) => s.code));
+            const missing = INITIAL_CATALOG_SUBJECTS.filter((s) => !existingCodes.has(s.code));
+            setCatalogSubjects([...parsed, ...missing]);
+          } else {
+            setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
+          }
+        } catch {
+          setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
+        }
+      } else {
+        setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
+      }
+
+      if (savedNbs) {
+        try {
+          const parsed = JSON.parse(savedNbs);
+          if (Array.isArray(parsed)) {
+            const existingIds = new Set(parsed.map((nb: NotebookItem) => nb.id));
+            const missing = INITIAL_NOTEBOOKS.filter((nb) => !existingIds.has(nb.id));
+            setCatalogNotebooks([...parsed, ...missing]);
+          } else {
+            setCatalogNotebooks(INITIAL_NOTEBOOKS);
+          }
+        } catch {
+          setCatalogNotebooks(INITIAL_NOTEBOOKS);
+        }
+      } else {
+        setCatalogNotebooks(INITIAL_NOTEBOOKS);
+      }
+
+      if (savedCycles) {
+        try {
+          const parsed = JSON.parse(savedCycles);
+          if (Array.isArray(parsed)) {
+            const updatedCycles = parsed.map((c: StudyCycleConfig) => {
+              if (c.cycle_number === 1 && !c.subjects.some((s) => s.code === 'DA')) {
+                return {
+                  ...c,
+                  subjects: [
+                    ...c.subjects,
+                    {
+                      id: 'cs-da',
+                      code: 'DA',
+                      name: 'Direito Administrativo (DA)',
+                      group: 'Jurídico Administrativo',
+                      color: '#F97316',
+                      blocks: 4,
+                      block_minutes: 15,
+                      total_minutes: 60,
+                      studied_minutes: 0,
+                      questions_solved: 0,
+                      questions_correct: 0,
+                      display_order: c.subjects.length + 1,
+                    },
+                  ],
+                };
+              }
+              return c;
+            });
+            setCycles(updatedCycles);
+          } else {
+            setCycles(INITIAL_CYCLES_STATE);
+          }
+        } catch {
+          setCycles(INITIAL_CYCLES_STATE);
+        }
+      } else {
+        setCycles(INITIAL_CYCLES_STATE);
+      }
+
       if (savedActiveNum) setActiveStudyCycleNumberState(Number(savedActiveNum) || 1);
       if (savedSound !== null) setSoundEnabledState(savedSound === 'true');
       if (savedQuestions) setQuestionRecords(JSON.parse(savedQuestions));

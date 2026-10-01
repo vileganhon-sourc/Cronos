@@ -1,6 +1,6 @@
 export interface NotebookItem {
   id: string;
-  subject_code: string; // 'LP', 'DC', 'DP', 'RL', 'DPP', 'DPM', 'DPPM', 'IN'
+  subject_code: string; // 'LP', 'DC', 'DP', 'RL', 'DPP', 'DPM', 'DPPM', 'IN', 'DA'
   name: string;
   topics: string;
   questions_count: number;
@@ -1618,5 +1618,413 @@ export const INITIAL_NOTEBOOKS: NotebookItem[] = [
     "topics": "Lógica de 1ª Ordem; Sudoku; Balança; Planificação; Parentesco; Palitos",
     "questions_count": 57,
     "display_order": 17
+  },
+  {
+    "id": "nb-202",
+    "subject_code": "DA",
+    "name": "DA - CA00 - Caderno Geral",
+    "topics": "Caderno Geral",
+    "questions_count": 6027,
+    "display_order": 1
+  },
+  {
+    "id": "nb-203",
+    "subject_code": "DA",
+    "name": "DA - CA01 - Atos Administrativos",
+    "topics": "Atos Administrativos",
+    "questions_count": 100,
+    "display_order": 2
+  },
+  {
+    "id": "nb-204",
+    "subject_code": "DA",
+    "name": "DA - CA02 - Atos Administrativos",
+    "topics": "Atos Administrativos",
+    "questions_count": 100,
+    "display_order": 3
+  },
+  {
+    "id": "nb-205",
+    "subject_code": "DA",
+    "name": "DA - CA03 - Atos Administrativos",
+    "topics": "Atos Administrativos",
+    "questions_count": 100,
+    "display_order": 4
+  },
+  {
+    "id": "nb-206",
+    "subject_code": "DA",
+    "name": "DA - CA04 - Atos Administrativos",
+    "topics": "Atos Administrativos",
+    "questions_count": 100,
+    "display_order": 5
+  },
+  {
+    "id": "nb-207",
+    "subject_code": "DA",
+    "name": "DA - CA05 - Poderes e Deveres da Administração",
+    "topics": "Poderes e Deveres da Administração",
+    "questions_count": 100,
+    "display_order": 6
+  },
+  {
+    "id": "nb-208",
+    "subject_code": "DA",
+    "name": "DA - CA06 - Poderes e Deveres da Administração",
+    "topics": "Poderes e Deveres da Administração",
+    "questions_count": 100,
+    "display_order": 7
+  },
+  {
+    "id": "nb-209",
+    "subject_code": "DA",
+    "name": "DA - CA07 - Poderes e Deveres da Administração",
+    "topics": "Poderes e Deveres da Administração",
+    "questions_count": 100,
+    "display_order": 8
+  },
+  {
+    "id": "nb-210",
+    "subject_code": "DA",
+    "name": "DA - CA08 - Poderes e Deveres da Administração",
+    "topics": "Poderes e Deveres da Administração",
+    "questions_count": 100,
+    "display_order": 9
+  },
+  {
+    "id": "nb-211",
+    "subject_code": "DA",
+    "name": "DA - CA09 - Agentes Públicos",
+    "topics": "Agentes Públicos",
+    "questions_count": 100,
+    "display_order": 10
+  },
+  {
+    "id": "nb-212",
+    "subject_code": "DA",
+    "name": "DA - CA10 - Agentes Públicos",
+    "topics": "Agentes Públicos",
+    "questions_count": 100,
+    "display_order": 11
+  },
+  {
+    "id": "nb-213",
+    "subject_code": "DA",
+    "name": "DA - CA11 - Agentes Públicos",
+    "topics": "Agentes Públicos",
+    "questions_count": 100,
+    "display_order": 12
+  },
+  {
+    "id": "nb-214",
+    "subject_code": "DA",
+    "name": "DA - CA12 - Agentes Públicos",
+    "topics": "Agentes Públicos",
+    "questions_count": 100,
+    "display_order": 13
+  },
+  {
+    "id": "nb-215",
+    "subject_code": "DA",
+    "name": "DA - CA13 - Organização Administrativa",
+    "topics": "Organização Administrativa",
+    "questions_count": 100,
+    "display_order": 14
+  },
+  {
+    "id": "nb-216",
+    "subject_code": "DA",
+    "name": "DA - CA14 - Organização Administrativa",
+    "topics": "Organização Administrativa",
+    "questions_count": 100,
+    "display_order": 15
+  },
+  {
+    "id": "nb-217",
+    "subject_code": "DA",
+    "name": "DA - CA15 - Organização Administrativa",
+    "topics": "Organização Administrativa",
+    "questions_count": 100,
+    "display_order": 16
+  },
+  {
+    "id": "nb-218",
+    "subject_code": "DA",
+    "name": "DA - CA16 - Organização Administrativa",
+    "topics": "Organização Administrativa",
+    "questions_count": 100,
+    "display_order": 17
+  },
+  {
+    "id": "nb-219",
+    "subject_code": "DA",
+    "name": "DA - CA17 - Regime Jurídico Administrativo",
+    "topics": "Regime Jurídico Administrativo",
+    "questions_count": 100,
+    "display_order": 18
+  },
+  {
+    "id": "nb-220",
+    "subject_code": "DA",
+    "name": "DA - CA18 - Regime Jurídico Administrativo",
+    "topics": "Regime Jurídico Administrativo",
+    "questions_count": 100,
+    "display_order": 19
+  },
+  {
+    "id": "nb-221",
+    "subject_code": "DA",
+    "name": "DA - CA19 - Regime Jurídico Administrativo",
+    "topics": "Regime Jurídico Administrativo",
+    "questions_count": 100,
+    "display_order": 20
+  },
+  {
+    "id": "nb-222",
+    "subject_code": "DA",
+    "name": "DA - CA20 - Regime Jurídico Administrativo",
+    "topics": "Regime Jurídico Administrativo",
+    "questions_count": 100,
+    "display_order": 21
+  },
+  {
+    "id": "nb-223",
+    "subject_code": "DA",
+    "name": "DA - CA21 - Improbidade Administrativa (Lei nº 8.429/1992)",
+    "topics": "Improbidade Administrativa (Lei nº 8.429/1992)",
+    "questions_count": 100,
+    "display_order": 22
+  },
+  {
+    "id": "nb-224",
+    "subject_code": "DA",
+    "name": "DA - CA22 - Improbidade Administrativa (Lei nº 8.429/1992)",
+    "topics": "Improbidade Administrativa (Lei nº 8.429/1992)",
+    "questions_count": 100,
+    "display_order": 23
+  },
+  {
+    "id": "nb-225",
+    "subject_code": "DA",
+    "name": "DA - CA23 - Improbidade Administrativa (Lei nº 8.429/1992)",
+    "topics": "Improbidade Administrativa (Lei nº 8.429/1992)",
+    "questions_count": 100,
+    "display_order": 24
+  },
+  {
+    "id": "nb-226",
+    "subject_code": "DA",
+    "name": "DA - CA24 - Improbidade Administrativa (Lei nº 8.429/1992)",
+    "topics": "Improbidade Administrativa (Lei nº 8.429/1992)",
+    "questions_count": 100,
+    "display_order": 25
+  },
+  {
+    "id": "nb-227",
+    "subject_code": "DA",
+    "name": "DA - CA25 - Licitações e Contratos Administrativos (Lei nº 14.133/2021)",
+    "topics": "Licitações e Contratos Administrativos (Lei nº 14.133/2021)",
+    "questions_count": 100,
+    "display_order": 26
+  },
+  {
+    "id": "nb-228",
+    "subject_code": "DA",
+    "name": "DA - CA26 - Licitações e Contratos Administrativos (Lei nº 14.133/2021)",
+    "topics": "Licitações e Contratos Administrativos (Lei nº 14.133/2021)",
+    "questions_count": 100,
+    "display_order": 27
+  },
+  {
+    "id": "nb-229",
+    "subject_code": "DA",
+    "name": "DA - CA27 - Licitações e Contratos Administrativos (Lei nº 14.133/2021)",
+    "topics": "Licitações e Contratos Administrativos (Lei nº 14.133/2021)",
+    "questions_count": 100,
+    "display_order": 28
+  },
+  {
+    "id": "nb-230",
+    "subject_code": "DA",
+    "name": "DA - CA28 - Licitações e Contratos Administrativos (Lei nº 14.133/2021)",
+    "topics": "Licitações e Contratos Administrativos (Lei nº 14.133/2021)",
+    "questions_count": 100,
+    "display_order": 29
+  },
+  {
+    "id": "nb-231",
+    "subject_code": "DA",
+    "name": "DA - CA29 - Serviços Públicos",
+    "topics": "Serviços Públicos",
+    "questions_count": 100,
+    "display_order": 30
+  },
+  {
+    "id": "nb-232",
+    "subject_code": "DA",
+    "name": "DA - CA30 - Serviços Públicos",
+    "topics": "Serviços Públicos",
+    "questions_count": 100,
+    "display_order": 31
+  },
+  {
+    "id": "nb-233",
+    "subject_code": "DA",
+    "name": "DA - CA31 - Serviços Públicos",
+    "topics": "Serviços Públicos",
+    "questions_count": 100,
+    "display_order": 32
+  },
+  {
+    "id": "nb-234",
+    "subject_code": "DA",
+    "name": "DA - CA32 - Serviços Públicos",
+    "topics": "Serviços Públicos",
+    "questions_count": 100,
+    "display_order": 33
+  },
+  {
+    "id": "nb-235",
+    "subject_code": "DA",
+    "name": "DA - CA33 - Responsabilidade Civil do Estado",
+    "topics": "Responsabilidade Civil do Estado",
+    "questions_count": 100,
+    "display_order": 34
+  },
+  {
+    "id": "nb-236",
+    "subject_code": "DA",
+    "name": "DA - CA34 - Responsabilidade Civil do Estado",
+    "topics": "Responsabilidade Civil do Estado",
+    "questions_count": 100,
+    "display_order": 35
+  },
+  {
+    "id": "nb-237",
+    "subject_code": "DA",
+    "name": "DA - CA35 - Responsabilidade Civil do Estado",
+    "topics": "Responsabilidade Civil do Estado",
+    "questions_count": 100,
+    "display_order": 36
+  },
+  {
+    "id": "nb-238",
+    "subject_code": "DA",
+    "name": "DA - CA36 - Responsabilidade Civil do Estado",
+    "topics": "Responsabilidade Civil do Estado",
+    "questions_count": 100,
+    "display_order": 37
+  },
+  {
+    "id": "nb-239",
+    "subject_code": "DA",
+    "name": "DA - CA37 - Controle da Administração",
+    "topics": "Controle da Administração",
+    "questions_count": 100,
+    "display_order": 38
+  },
+  {
+    "id": "nb-240",
+    "subject_code": "DA",
+    "name": "DA - CA38 - Controle da Administração",
+    "topics": "Controle da Administração",
+    "questions_count": 100,
+    "display_order": 39
+  },
+  {
+    "id": "nb-241",
+    "subject_code": "DA",
+    "name": "DA - CA39 - Controle da Administração",
+    "topics": "Controle da Administração",
+    "questions_count": 100,
+    "display_order": 40
+  },
+  {
+    "id": "nb-242",
+    "subject_code": "DA",
+    "name": "DA - CA40 - Processo Administrativo",
+    "topics": "Processo Administrativo",
+    "questions_count": 100,
+    "display_order": 41
+  },
+  {
+    "id": "nb-243",
+    "subject_code": "DA",
+    "name": "DA - CA41 - Processo Administrativo",
+    "topics": "Processo Administrativo",
+    "questions_count": 100,
+    "display_order": 42
+  },
+  {
+    "id": "nb-244",
+    "subject_code": "DA",
+    "name": "DA - CA42 - Acesso à Informação",
+    "topics": "Acesso à Informação",
+    "questions_count": 100,
+    "display_order": 43
+  },
+  {
+    "id": "nb-245",
+    "subject_code": "DA",
+    "name": "DA - CA43 - Acesso à Informação",
+    "topics": "Acesso à Informação",
+    "questions_count": 100,
+    "display_order": 44
+  },
+  {
+    "id": "nb-246",
+    "subject_code": "DA",
+    "name": "DA - CA44 - Jurisprudência dos Tribunais Superiores em Matéria Administrativa",
+    "topics": "Jurisprudência dos Tribunais Superiores em Matéria Administrativa",
+    "questions_count": 100,
+    "display_order": 45
+  },
+  {
+    "id": "nb-247",
+    "subject_code": "DA",
+    "name": "DA - CA45 - Jurisprudência dos Tribunais Superiores em Matéria Administrativa",
+    "topics": "Jurisprudência dos Tribunais Superiores em Matéria Administrativa",
+    "questions_count": 100,
+    "display_order": 46
+  },
+  {
+    "id": "nb-248",
+    "subject_code": "DA",
+    "name": "DA - CA46 - Domínio Público",
+    "topics": "Domínio Público",
+    "questions_count": 100,
+    "display_order": 47
+  },
+  {
+    "id": "nb-249",
+    "subject_code": "DA",
+    "name": "DA - CA47 - Domínio Público",
+    "topics": "Domínio Público",
+    "questions_count": 100,
+    "display_order": 48
+  },
+  {
+    "id": "nb-250",
+    "subject_code": "DA",
+    "name": "DA - CA48 - Origem, Conceito e Fontes do Direito Administrativo",
+    "topics": "Origem, Conceito e Fontes do Direito Administrativo",
+    "questions_count": 100,
+    "display_order": 49
+  },
+  {
+    "id": "nb-251",
+    "subject_code": "DA",
+    "name": "DA - CA49 - Intervenção do Estado na Propriedade Privada",
+    "topics": "Intervenção do Estado na Propriedade Privada",
+    "questions_count": 100,
+    "display_order": 50
+  },
+  {
+    "id": "nb-252",
+    "subject_code": "DA",
+    "name": "DA - CA50 - Pregão, Legislação Esparsa sobre Licitações e Prescrição e Coisa Julgada",
+    "topics": "Pregão, Legislação Esparsa sobre Licitações e Prescrição e Coisa Julgada",
+    "questions_count": 100,
+    "display_order": 51
   }
 ];

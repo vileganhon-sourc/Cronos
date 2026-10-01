@@ -238,9 +238,10 @@ begin
     insert into public.cycle_subjects (user_id, cycle_id, name, subject_group, color, allocated_minutes, studied_minutes, display_order)
     values
       (new.id, v_cycle_id, 'Língua Portuguesa (LP)', 'Linguagem', '#8B5CF6', 60, 0, 1),
-      (new.id, v_cycle_id, 'Direito Constitucional (DC)', 'Jurídico Constitucional', '#10B981', 60, 0, 2),
-      (new.id, v_cycle_id, 'Direito Penal (DP)', 'Jurídico Substantivo', '#F43F5E', 60, 0, 3),
-      (new.id, v_cycle_id, 'Raciocínio Lógico (RL)', 'Exatas / Lógica', '#06B6D4', 45, 0, 4);
+      (new.id, v_cycle_id, 'Direito Administrativo (DA)', 'Jurídico Administrativo', '#F97316', 60, 0, 2),
+      (new.id, v_cycle_id, 'Direito Constitucional (DC)', 'Jurídico Constitucional', '#10B981', 60, 0, 3),
+      (new.id, v_cycle_id, 'Direito Penal (DP)', 'Jurídico Substantivo', '#F43F5E', 60, 0, 4),
+      (new.id, v_cycle_id, 'Raciocínio Lógico (RL)', 'Exatas / Lógica', '#06B6D4', 45, 0, 5);
 
     insert into public.study_cycles (id, user_id, cycle_number, name, description, is_unlocked, is_completed)
     values (
