@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import { INITIAL_NOTEBOOKS, NotebookItem } from '@/data/initialNotebooks';
 import { CycleSubject } from '@/types/database';
 import { soundEffects } from '@/lib/audio';
+import { createClient } from '@/lib/supabase/client';
 
 export interface CatalogSubject {
   code: string;
@@ -214,6 +215,9 @@ const STORAGE_KEYS = {
 };
 
 export function StudyProvider({ children }: { children: React.ReactNode }) {
+  const supabase = useMemo(() => createClient(), []);
+  const [userId, setUserId] = useState<string | null>(null);
+
   const [catalogSubjects, setCatalogSubjects] = useState<CatalogSubject[]>(INITIAL_CATALOG_SUBJECTS);
   const [catalogNotebooks, setCatalogNotebooks] = useState<NotebookItem[]>(INITIAL_NOTEBOOKS);
   const [cycles, setCycles] = useState<StudyCycleConfig[]>(INITIAL_CYCLES_STATE);
@@ -222,7 +226,141 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [questionRecords, setQuestionRecords] = useState<QuestionRecord[]>(INITIAL_QUESTION_RECORDS);
   const [isHydrated, setIsHydrated] = useState(false);
 
-  // Carrega do localStorage no browser
+  const isUUID = useCallback((str?: string | null) => {
+    return Boolean(str && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
+  }, []);
+
+  // Carrega dados completos do Supabase para o usuário logado
+  const loadUserDataFromSupabase = useCallback(async (uid: string) => {
+    try {
+      // 1. Carrega ciclos e disciplinas da nuvem
+      const { data: dbCycles } = await supabase
+        .from('study_cycles')
+        .select('*')
+        .eq('user_id', uid)
+        .order('cycle_number', { ascending: true });
+
+      const { data: dbSubjects } = await supabase
+        .from('cycle_subjects')
+        .select('*')
+        .eq('user_id', uid)
+        .order('display_order', { ascending: true });
+
+      if (dbCycles && dbCycles.length > 0) {
+        const assembledCycles: StudyCycleConfig[] = dbCycles.map((c) => {
+          const subjectsForCycle = (dbSubjects || []).filter((s) => s.cycle_id === c.id);
+          const mappedSubjects: CycleSubjectItem[] = subjectsForCycle.map((s) => {
+            const blockMins = s.block_minutes || 15;
+            const blocks = s.blocks || Math.max(1, Math.round(s.allocated_minutes / blockMins));
+            const code = s.code || s.name.match(/\(([^)]+)\)$/)?.[1] || 'MAT';
+
+            return {
+              id: s.id,
+              code,
+              name: s.name,
+              group: s.subject_group,
+              color: s.color || '#8B5CF6',
+              blocks,
+              block_minutes: blockMins,
+              total_minutes: s.allocated_minutes,
+              studied_minutes: s.studied_minutes || 0,
+              questions_solved: s.questions_solved || 0,
+              questions_correct: s.questions_correct || 0,
+              display_order: s.display_order,
+              assigned_notebooks: s.assigned_notebooks || [],
+              is_revision: s.is_revision || false,
+            };
+          });
+
+          return {
+            id: c.id,
+            cycle_number: c.cycle_number,
+            name: c.name,
+            description: c.description || '',
+            is_unlocked: c.is_unlocked,
+            is_completed: c.is_completed,
+            subjects: mappedSubjects,
+          };
+        });
+
+        setCycles(assembledCycles);
+      }
+
+      // 2. Carrega histórico de questões
+      const { data: dbQuestions } = await supabase
+        .from('question_records')
+        .select('*')
+        .eq('user_id', uid)
+        .order('created_at', { ascending: false });
+
+      if (dbQuestions && dbQuestions.length > 0) {
+        setQuestionRecords(dbQuestions);
+      } else {
+        // Migração suave: se o Supabase estiver sem questões mas o PC tiver registros locais, envia para a nuvem
+        const savedQuestions = localStorage.getItem(STORAGE_KEYS.QUESTION_RECORDS);
+        if (savedQuestions) {
+          try {
+            const localQ = JSON.parse(savedQuestions);
+            if (Array.isArray(localQ) && localQ.length > 0) {
+              const rowsToInsert = localQ.map((q: QuestionRecord) => ({
+                user_id: uid,
+                cycle_number: q.cycle_number || 1,
+                subject_id: q.subject_id,
+                subject_code: q.subject_code,
+                subject_name: q.subject_name,
+                notebook_id: q.notebook_id || null,
+                notebook_name: q.notebook_name || null,
+                solved: q.solved,
+                correct: q.correct,
+                notes: q.notes || null,
+                created_at: q.created_at || new Date().toISOString(),
+              }));
+              await supabase.from('question_records').insert(rowsToInsert);
+            }
+          } catch (e) {
+            console.warn('Fallback de migração local:', e);
+          }
+        }
+      }
+
+      // 3. Carrega configurações do usuário
+      const { data: dbSettings } = await supabase
+        .from('user_cycle_settings')
+        .select('*')
+        .eq('user_id', uid)
+        .maybeSingle();
+
+      if (dbSettings && typeof dbSettings.sound_enabled === 'boolean') {
+        setSoundEnabledState(dbSettings.sound_enabled);
+      }
+    } catch (err) {
+      console.error('Falha ao carregar dados do Supabase:', err);
+    }
+  }, [supabase]);
+
+  // Monitora sessão e login no Supabase
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user) {
+        setUserId(user.id);
+        loadUserDataFromSupabase(user.id);
+      }
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const uid = session?.user?.id || null;
+      setUserId(uid);
+      if (uid) {
+        loadUserDataFromSupabase(uid);
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [supabase, loadUserDataFromSupabase]);
+
+  // Carrega do localStorage no browser (cache imediato)
   useEffect(() => {
     try {
       const savedSubs = localStorage.getItem(STORAGE_KEYS.SUBJECTS);
@@ -530,6 +668,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   };
 
   const recordStudyTime = (cycleNumber: number, subjectId: string, minutes: number) => {
+    let newStudied = 0;
     setCycles((prev) =>
       prev.map((c) => {
         if (c.cycle_number !== cycleNumber) return c;
@@ -537,14 +676,40 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           ...c,
           subjects: c.subjects.map((sub) => {
             if (sub.id !== subjectId) return sub;
+            newStudied = (sub.studied_minutes || 0) + minutes;
             return {
               ...sub,
-              studied_minutes: (sub.studied_minutes || 0) + minutes,
+              studied_minutes: newStudied,
             };
           }),
         };
       })
     );
+
+    // Persistência em nuvem (Supabase)
+    if (userId && isUUID(subjectId)) {
+      supabase
+        .from('cycle_subjects')
+        .update({ studied_minutes: newStudied })
+        .eq('id', subjectId)
+        .then();
+
+      const activeC = cycles.find((c) => c.cycle_number === cycleNumber);
+      if (activeC && isUUID(activeC.id)) {
+        supabase
+          .from('study_sessions')
+          .insert({
+            user_id: userId,
+            cycle_id: activeC.id,
+            subject_id: subjectId,
+            duration_seconds: minutes * 60,
+            blocks_count: Math.max(1, Math.round(minutes / 15)),
+            mode: 'countdown',
+            completed_at: new Date().toISOString(),
+          })
+          .then();
+      }
+    }
   };
 
   const recordQuestions = (
@@ -631,6 +796,39 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       record.correct,
       record.notebook_id
     );
+
+    // Persistência em nuvem (Supabase)
+    if (userId) {
+      supabase
+        .from('question_records')
+        .insert({
+          user_id: userId,
+          cycle_number: record.cycle_number,
+          subject_id: record.subject_id,
+          subject_code: record.subject_code,
+          subject_name: record.subject_name,
+          notebook_id: record.notebook_id || null,
+          notebook_name: record.notebook_name || null,
+          solved: record.solved,
+          correct: record.correct,
+          notes: record.notes || null,
+        })
+        .then();
+
+      if (isUUID(record.subject_id)) {
+        const sub = activeCycleSubjects.find((s) => s.id === record.subject_id);
+        if (sub) {
+          supabase
+            .from('cycle_subjects')
+            .update({
+              questions_solved: (sub.questions_solved || 0) + record.solved,
+              questions_correct: (sub.questions_correct || 0) + record.correct,
+            })
+            .eq('id', record.subject_id)
+            .then();
+        }
+      }
+    }
   };
 
   const updateQuestionRecord = (id: string, data: Partial<QuestionRecord>) => {
@@ -738,6 +936,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {
         console.warn('Erro ao salvar questionRecords:', e);
       }
+      if (userId && isUUID(id)) {
+        supabase.from('question_records').delete().eq('id', id).then();
+      }
       return updated;
     });
   };
@@ -785,6 +986,22 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     const nextCycle = cycles.find((c) => c.cycle_number === completedCycleNumber + 1);
     if (nextCycle) {
       setActiveStudyCycleNumber(completedCycleNumber + 1);
+    }
+
+    if (userId) {
+      supabase
+        .from('study_cycles')
+        .update({ is_completed: true })
+        .eq('user_id', userId)
+        .eq('cycle_number', completedCycleNumber)
+        .then();
+
+      supabase
+        .from('study_cycles')
+        .update({ is_unlocked: true })
+        .eq('user_id', userId)
+        .eq('cycle_number', completedCycleNumber + 1)
+        .then();
     }
   };
 
@@ -964,21 +1181,41 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   };
 
   const createCycle = (name: string, description = '') => {
-    setCycles((prev) => {
-      const nextNumber = prev.length + 1;
-      return [
-        ...prev,
-        {
-          id: `cycle-${Date.now()}`,
+    const nextNumber = cycles.length + 1;
+    const tempId = `cycle-${Date.now()}`;
+    const newCycle: StudyCycleConfig = {
+      id: tempId,
+      cycle_number: nextNumber,
+      name: name.trim() || `Ciclo ${nextNumber}`,
+      description,
+      is_unlocked: false,
+      is_completed: false,
+      subjects: [],
+    };
+
+    setCycles((prev) => [...prev, newCycle]);
+
+    if (userId) {
+      supabase
+        .from('study_cycles')
+        .insert({
+          user_id: userId,
           cycle_number: nextNumber,
           name: name.trim() || `Ciclo ${nextNumber}`,
           description,
           is_unlocked: false,
           is_completed: false,
-          subjects: [],
-        },
-      ];
-    });
+        })
+        .select('id')
+        .single()
+        .then(({ data }) => {
+          if (data?.id) {
+            setCycles((prev) =>
+              prev.map((c) => (c.id === tempId ? { ...c, id: data.id } : c))
+            );
+          }
+        });
+    }
   };
 
   const resetAllDefaults = () => {

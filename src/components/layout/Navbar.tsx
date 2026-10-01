@@ -1,8 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Clock,
   Volume2,
@@ -11,7 +11,11 @@ import {
   RotateCw,
   BookOpen,
   BarChart3,
+  Shield,
+  LogOut,
+  User as UserIcon,
 } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
 
 interface NavbarProps {
   soundEnabled: boolean;
@@ -25,6 +29,40 @@ export function Navbar({
   onOpenQuestionsModal,
 }: NavbarProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const supabase = createClient();
+
+  const [userData, setUserData] = useState<{
+    email?: string;
+    fullName?: string;
+    role?: 'user' | 'admin';
+  } | null>(null);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user) {
+        supabase
+          .from('profiles')
+          .select('full_name, role, email')
+          .eq('id', user.id)
+          .maybeSingle()
+          .then(({ data: profile }) => {
+            setUserData({
+              email: user.email || '',
+              fullName: profile?.full_name || user.user_metadata?.full_name || (user.email?.split('@')[0] ?? 'Usuário'),
+              role: (profile?.role as 'user' | 'admin') || 'user',
+            });
+          });
+      }
+    });
+  }, []);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    router.push('/login');
+    router.refresh();
+  };
 
   return (
     <>
@@ -124,9 +162,74 @@ export function Navbar({
               )}
             </button>
 
-            {/* Avatar Usuário */}
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-purple-800 to-indigo-600 text-xs font-bold text-white shadow-inner">
-              V
+            {/* Avatar Usuário com Dropdown */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsMenuOpen(!isMenuOpen)}
+                className="flex items-center gap-1.5 focus:outline-none"
+                aria-label="Abrir Menu de Usuário"
+              >
+                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-purple-800 to-indigo-600 text-xs font-bold text-white shadow-inner border border-primary/40 transition hover:scale-105">
+                  {userData?.fullName?.[0]?.toUpperCase() || userData?.email?.[0]?.toUpperCase() || 'C'}
+                </div>
+                {userData?.role === 'admin' && (
+                  <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    <Shield className="h-2.5 w-2.5" />
+                    ADMIN
+                  </span>
+                )}
+              </button>
+
+              {/* Menu Dropdown */}
+              {isMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setIsMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-56 rounded-2xl border border-border bg-[#141029] p-3 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
+                    <div className="border-b border-border/60 pb-2.5 mb-2 px-1">
+                      <p className="text-xs font-bold text-white truncate">
+                        {userData?.fullName || 'Usuário'}
+                      </p>
+                      <p className="text-[11px] text-slate-400 truncate">
+                        {userData?.email || ''}
+                      </p>
+                      <div className="mt-1.5 flex items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            userData?.role === 'admin'
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                              : 'bg-primary/20 text-primary-light border border-primary/30'
+                          }`}
+                        >
+                          {userData?.role === 'admin' ? (
+                            <>
+                              <Shield className="h-3 w-3" />
+                              Administrador
+                            </>
+                          ) : (
+                            <>
+                              <UserIcon className="h-3 w-3" />
+                              Concurseiro
+                            </>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/10 hover:text-rose-200 transition text-left"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      <span>Sair da Conta</span>
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>

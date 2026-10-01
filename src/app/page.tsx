@@ -140,10 +140,17 @@ export default function Home() {
     // Atualiza estado no StudyContext
     recordStudyTime(activeStudyCycleNumber, currentSubject.id, minutesStudied);
 
-    // Gravação no Supabase (se conectado)
+    // Gravação no Supabase (se autenticado e com UUIDs válidos)
     (async () => {
       try {
+        const isUUID = (str: string) =>
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
+        if (!isUUID(activeCycle.id) || !isUUID(currentSubject.id)) return;
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.user) return;
+
         await supabase.from('study_sessions').insert({
+          user_id: session.user.id,
           cycle_id: activeCycle.id,
           subject_id: currentSubject.id,
           duration_seconds: durationSeconds,
@@ -191,7 +198,14 @@ export default function Home() {
     if (activeCycle) {
       (async () => {
         try {
+          const isUUID = (str: string) =>
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
+          if (!isUUID(activeCycle.id) || !isUUID(subjectId)) return;
+          const { data: { session } } = await supabase.auth.getSession();
+          if (!session?.user) return;
+
           await supabase.from('study_sessions').insert({
+            user_id: session.user.id,
             cycle_id: activeCycle.id,
             subject_id: subjectId,
             duration_seconds: 0,
