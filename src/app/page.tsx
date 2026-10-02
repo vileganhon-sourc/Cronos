@@ -136,13 +136,15 @@ export default function Home() {
     if (!currentSubject || !activeCycle) return;
 
     const minutesStudied = Math.round(durationSeconds / 60);
+    const newSubjectStudied = currentSubject.studied_minutes + minutesStudied;
+    const isSubjectCompleted = newSubjectStudied >= currentSubject.allocated_minutes;
 
     // Atualiza estado no StudyContext e persiste com segurança no Supabase
     recordStudyTime(activeStudyCycleNumber, currentSubject.id, minutesStudied, currentNotebookCode);
 
     // Verifica se todas as matérias do ciclo atual atingiram 100% (HU-09 & HU-10)
     const isCycleFullyCompleted = activeCycleSubjects.every((sub) => {
-      const studied = sub.id === currentSubject.id ? sub.studied_minutes + minutesStudied : sub.studied_minutes;
+      const studied = sub.id === currentSubject.id ? newSubjectStudied : sub.studied_minutes;
       return studied >= sub.allocated_minutes;
     });
 
@@ -152,10 +154,13 @@ export default function Home() {
       }
       setIsVictoryModalOpen(true);
     } else {
+      if (isSubjectCompleted && soundEnabled) {
+        soundEffects.playSubjectComplete();
+      }
       // Avança para a próxima matéria da fila (HU-07)
       const simulatedSubjects = activeCycleSubjects.map((sub) => {
         if (sub.id === currentSubject.id) {
-          return { ...sub, studied_minutes: sub.studied_minutes + minutesStudied };
+          return { ...sub, studied_minutes: newSubjectStudied };
         }
         return sub;
       });

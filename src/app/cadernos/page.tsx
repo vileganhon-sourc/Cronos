@@ -336,6 +336,11 @@ export default function CadernosPage() {
                       ) : (
                         <div className="flex items-center gap-2 flex-wrap">
                           <h2 className="text-sm sm:text-base font-bold text-white">{subject.name}</h2>
+                          {subject.is_revision && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                              Revisar
+                            </span>
+                          )}
                         </div>
                       )}
                       <p className="text-xs text-slate-400 mt-0.5">

@@ -79,10 +79,8 @@ export const INITIAL_CYCLES_STATE: StudyCycleConfig[] = [
     is_completed: false,
     subjects: [
       { id: 'cs-1', code: 'LP', name: 'Língua Portuguesa (LP)', group: 'Linguagem', color: '#8B5CF6', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 1 },
-      { id: 'cs-da', code: 'DA', name: 'Direito Administrativo (DA)', group: 'Jurídico Administrativo', color: '#F97316', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 2 },
+      { id: 'cs-4', code: 'RL', name: 'Raciocínio Lógico (RL)', group: 'Exatas / Lógica', color: '#06B6D4', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 2 },
       { id: 'cs-2', code: 'DC', name: 'Direito Constitucional (DC)', group: 'Jurídico Constitucional', color: '#10B981', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 3 },
-      { id: 'cs-3', code: 'DP', name: 'Direito Penal (DP)', group: 'Jurídico Substantivo', color: '#F43F5E', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 4 },
-      { id: 'cs-4', code: 'RL', name: 'Raciocínio Lógico (RL)', group: 'Exatas / Lógica', color: '#06B6D4', blocks: 3, block_minutes: 15, total_minutes: 45, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 5 },
     ],
   },
   {
@@ -298,73 +296,25 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       let currentDbSubjects = dbSubjects || [];
 
       if (dbCycles && dbCycles.length > 0) {
-        // 1.1 Expurgar mock de Direito Administrativo caso o usuário o tenha removido em sua configuração local
-        const dbDA = currentDbSubjects.find(
-          (s) =>
+        // 1.1 Expurgar inserção autônoma de Direito Administrativo do Ciclo 1 se estiver sem estudo nem questões
+        const dbDA = currentDbSubjects.find((s) => {
+          const c = dbCycles.find((cy) => cy.id === s.cycle_id);
+          return (
+            c?.cycle_number === 1 &&
             (s.name?.includes('Direito Administrativo') || s.code === 'DA') &&
             (s.studied_minutes || 0) === 0 &&
             (s.questions_solved || 0) === 0
+          );
+        });
+        const daHasQuestions = dbQuestions?.some(
+          (q) => q.subject_code === 'DA' || q.subject_name?.includes('Direito Administrativo')
         );
-        const localHasDA = localCyclesCache.some((c) =>
-          c.subjects?.some((s) => s.code === 'DA' || s.name?.includes('Direito Administrativo'))
-        );
-        if (dbDA && !localHasDA && localCyclesCache.length > 0 && isUUID(dbDA.id)) {
+        if (dbDA && !daHasQuestions && isUUID(dbDA.id)) {
           try {
             await supabase.from('cycle_subjects').delete().eq('id', dbDA.id);
             currentDbSubjects = currentDbSubjects.filter((s) => s.id !== dbDA.id);
           } catch (e) {
-            console.warn('Erro ao expurgar mock DA do Supabase:', e);
-          }
-        }
-
-        // 1.2 Reconcilia matérias customizadas que existiam no cache local mas não estavam salvas no Supabase
-        for (const lc of localCyclesCache) {
-          const dbC = dbCycles.find((c) => c.cycle_number === lc.cycle_number);
-          if (!dbC || !isUUID(dbC.id)) continue;
-          const dbSubsInCycle = currentDbSubjects.filter((s) => s.cycle_id === dbC.id);
-
-          for (let idx = 0; idx < (lc.subjects || []).length; idx++) {
-            const lSub = lc.subjects[idx];
-            const lCode = lSub.code || resolveSubjectCode(lSub.name);
-            const existsInDb = dbSubsInCycle.some(
-              (s) =>
-                s.id === lSub.id ||
-                (s.code && s.code === lCode) ||
-                resolveSubjectCode(s.name) === lCode
-            );
-
-            if (!existsInDb) {
-              const meta = {
-                code: lCode,
-                block_minutes: lSub.block_minutes || 15,
-                assigned_notebooks: lSub.assigned_notebooks || [],
-                is_revision: Boolean(lSub.is_revision),
-              };
-              const totalMins = lSub.total_minutes || (lSub.blocks * (lSub.block_minutes || 15));
-              try {
-                const { data: newDbSub } = await supabase
-                  .from('cycle_subjects')
-                  .insert({
-                    user_id: uid,
-                    cycle_id: dbC.id,
-                    name: lSub.name,
-                    subject_group: lSub.group,
-                    color: lSub.color || '#8B5CF6',
-                    allocated_minutes: totalMins,
-                    studied_minutes: lSub.studied_minutes || 0,
-                    display_order: idx + 1,
-                    notes: JSON.stringify(meta),
-                  })
-                  .select()
-                  .single();
-
-                if (newDbSub) {
-                  currentDbSubjects = [...currentDbSubjects, newDbSub];
-                }
-              } catch (e) {
-                console.warn('Erro ao sincronizar matéria local para Supabase:', e);
-              }
-            }
+            console.warn('Erro ao expurgar DA autônomo do Supabase:', e);
           }
         }
 
@@ -497,14 +447,18 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
         setCycles(assembledCycles);
 
-        // Atualiza catalogSubjects sincronizando com os nomes de disciplinas ativos
+        // Atualiza catalogSubjects sincronizando com os nomes de disciplinas ativos e status de revisão
         setCatalogSubjects((prev) =>
           prev.map((cs) => {
             const matchInCycles = assembledCycles
               .flatMap((c) => c.subjects)
               .find((sub) => sub.code === cs.code);
-            if (matchInCycles && matchInCycles.name !== cs.name) {
-              return { ...cs, name: matchInCycles.name };
+            if (matchInCycles) {
+              return {
+                ...cs,
+                name: matchInCycles.name || cs.name,
+                is_revision: matchInCycles.is_revision !== undefined ? Boolean(matchInCycles.is_revision) : cs.is_revision,
+              };
             }
             return cs;
           })
@@ -839,23 +793,64 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
   const toggleSubjectRevision = (subjectCode: string) => {
     const code = subjectCode.trim().toUpperCase();
+    let newRevisionState = false;
 
     setCatalogSubjects((prev) =>
-      prev.map((s) =>
-        s.code.toUpperCase() === code ? { ...s, is_revision: !s.is_revision } : s
-      )
+      prev.map((s) => {
+        if (s.code.toUpperCase() === code) {
+          newRevisionState = !s.is_revision;
+          return { ...s, is_revision: newRevisionState };
+        }
+        return s;
+      })
     );
 
     setCycles((prev) =>
       prev.map((c) => ({
         ...c,
-        subjects: c.subjects.map((sub) =>
-          sub.code?.toUpperCase() === code
-            ? { ...sub, is_revision: !sub.is_revision }
-            : sub
-        ),
+        subjects: c.subjects.map((sub) => {
+          const sCode = (sub.code || resolveSubjectCode(sub.name)).toUpperCase();
+          if (sCode === code) {
+            return { ...sub, is_revision: newRevisionState };
+          }
+          return sub;
+        }),
       }))
     );
+
+    // Persistência em nuvem (Supabase) para sincronizar entre PC e celular
+    if (userId) {
+      (async () => {
+        try {
+          const { data: userSubs } = await supabase
+            .from('cycle_subjects')
+            .select('id, name, code, notes')
+            .eq('user_id', userId);
+
+          if (userSubs && userSubs.length > 0) {
+            for (const sub of userSubs) {
+              const sCode = (sub.code || resolveSubjectCode(sub.name)).toUpperCase();
+              if (sCode === code && isUUID(sub.id)) {
+                let meta: Record<string, any> = {};
+                if (sub.notes) {
+                  try {
+                    meta = JSON.parse(sub.notes);
+                  } catch {}
+                }
+                meta.is_revision = newRevisionState;
+                meta.code = sCode;
+                await supabase
+                  .from('cycle_subjects')
+                  .update({ notes: JSON.stringify(meta) })
+                  .eq('id', sub.id);
+              }
+            }
+          }
+        } catch (e) {
+          console.error('Erro ao persistir is_revision no Supabase:', e);
+        }
+      })();
+    }
   };
 
   // B. Ações de Cadernos do Acervo

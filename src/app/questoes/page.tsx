@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Navbar } from '@/components/layout/Navbar';
-import { useStudyContext, QuestionRecord } from '@/context/StudyContext';
+import { useStudyContext, QuestionRecord, resolveSubjectCode } from '@/context/StudyContext';
 import { RetentionBadge } from '@/components/ui/RetentionBadge';
 import {
   CheckCircle2,
@@ -29,6 +29,7 @@ function QuestoesContent() {
   const {
     catalogSubjects,
     catalogNotebooks,
+    cycles,
     activeStudyCycleNumber,
     activeCycleSubjects,
     questionRecords,
@@ -52,20 +53,72 @@ function QuestoesContent() {
   const [searchFilter, setSearchFilter] = useState<string>('');
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
 
-  // Inicializa matéria padrão caso não haja nenhuma selecionada
+  // Matérias iniciadas (com minutos estudados no ciclo, questões resolvidas ou histórico de questões)
+  const initiatedSubjects = useMemo(() => {
+    return catalogSubjects.filter((sub) => {
+      const code = sub.code.toUpperCase();
+      // 1. Minutos estudados em qualquer matéria nos ciclos
+      const hasStudied = cycles.some((c) =>
+        c.subjects.some(
+          (s) =>
+            (s.code || resolveSubjectCode(s.name)).toUpperCase() === code &&
+            (s.studied_minutes || 0) > 0
+        )
+      );
+      if (hasStudied) return true;
+
+      // 2. Histórico de questões registradas
+      const hasQuestions = questionRecords.some(
+        (r) => r.subject_code?.toUpperCase() === code && (r.solved || 0) > 0
+      );
+      if (hasQuestions) return true;
+
+      // 3. Cadernos da matéria com questões resolvidas
+      const hasNbQuestions = catalogNotebooks.some(
+        (nb) => nb.subject_code?.toUpperCase() === code && (nb.questions_solved || 0) > 0
+      );
+      if (hasNbQuestions) return true;
+
+      // 4. Se estiver em modo de edição e este for o registro editado
+      if (editingRecordId) {
+        const editingRec = questionRecords.find((r) => r.id === editingRecordId);
+        if (editingRec && editingRec.subject_code?.toUpperCase() === code) return true;
+      }
+
+      return false;
+    });
+  }, [catalogSubjects, cycles, questionRecords, catalogNotebooks, editingRecordId]);
+
+  // Lista de matérias para seleção no formulário (apenas iniciadas)
+  const selectableSubjects = useMemo(() => {
+    if (initiatedSubjects.length > 0) return initiatedSubjects;
+    // Fallback: se nenhuma matéria tiver sido iniciada ainda, oferece matérias do ciclo ativo
+    const activeCodes = new Set(
+      activeCycleSubjects.map((s) => (s.code || resolveSubjectCode(s.name)).toUpperCase())
+    );
+    const fromActive = catalogSubjects.filter((s) => activeCodes.has(s.code.toUpperCase()));
+    return fromActive.length > 0 ? fromActive : catalogSubjects;
+  }, [initiatedSubjects, activeCycleSubjects, catalogSubjects]);
+
+  // Inicializa matéria padrão com a primeira matéria iniciada
   useEffect(() => {
-    if (!subjectId && catalogSubjects.length > 0) {
-      if (initialSubjectParam) {
-        const match = catalogSubjects.find(
-          (s) => s.code.toUpperCase() === initialSubjectParam.toUpperCase()
-        );
-        if (match) setSubjectId(match.code);
-        else setSubjectId(catalogSubjects[0].code);
-      } else {
-        setSubjectId(catalogSubjects[0].code);
+    if (selectableSubjects.length > 0) {
+      const exists = selectableSubjects.some(
+        (s) => s.code.toUpperCase() === subjectId.toUpperCase()
+      );
+      if (!subjectId || !exists) {
+        if (initialSubjectParam) {
+          const match = selectableSubjects.find(
+            (s) => s.code.toUpperCase() === initialSubjectParam.toUpperCase()
+          );
+          if (match) setSubjectId(match.code);
+          else setSubjectId(selectableSubjects[0].code);
+        } else {
+          setSubjectId(selectableSubjects[0].code);
+        }
       }
     }
-  }, [catalogSubjects, initialSubjectParam, subjectId]);
+  }, [selectableSubjects, initialSubjectParam, subjectId]);
 
   // Inicializa caderno se vier por query param
   useEffect(() => {
@@ -74,13 +127,55 @@ function QuestoesContent() {
     }
   }, [initialNotebookParam, notebookId]);
 
-  // Cadernos filtrados pela matéria atualmente selecionada no formulário
+  // Cadernos iniciados da matéria atualmente selecionada no formulário
   const relevantNotebooks = useMemo(() => {
     if (!subjectId) return [];
+    const sCode = subjectId.toUpperCase();
+
+    // Códigos de cadernos atribuídos a blocos da matéria em qualquer ciclo (ex: CA01, CA05, etc.)
+    const assignedCodes = new Set<string>();
+    cycles.forEach((c) => {
+      c.subjects.forEach((s) => {
+        const code = (s.code || resolveSubjectCode(s.name)).toUpperCase();
+        if (code === sCode && s.assigned_notebooks) {
+          s.assigned_notebooks.forEach((ac) => {
+            if (ac) assignedCodes.add(ac.toUpperCase());
+          });
+        }
+      });
+    });
+
+    const editingRec = editingRecordId
+      ? questionRecords.find((r) => r.id === editingRecordId)
+      : null;
+
     return catalogNotebooks
-      .filter((nb) => nb.subject_code.toUpperCase() === subjectId.toUpperCase())
+      .filter((nb) => {
+        if (nb.subject_code.toUpperCase() !== sCode) return false;
+
+        // 1. Possui questões resolvidas
+        if ((nb.questions_solved || 0) > 0) return true;
+
+        // 2. Presente em algum registro histórico de questões
+        const hasHistory = questionRecords.some(
+          (r) => r.notebook_id === nb.id || (r.notebook_name && r.notebook_name.includes(nb.name))
+        );
+        if (hasHistory) return true;
+
+        // 3. Foi atribuído a algum bloco da matéria no ciclo
+        const match = nb.name.match(/\b(CA\d+)\b/i);
+        const caCode = match ? match[1].toUpperCase() : `CA${String(nb.display_order).padStart(2, '0')}`;
+        if (assignedCodes.has(caCode)) return true;
+
+        // 4. Caderno do registro sendo editado
+        if (editingRec && (editingRec.notebook_id === nb.id || editingRec.notebook_name === nb.name)) {
+          return true;
+        }
+
+        return false;
+      })
       .sort((a, b) => a.display_order - b.display_order);
-  }, [catalogNotebooks, subjectId]);
+  }, [catalogNotebooks, subjectId, cycles, questionRecords, editingRecordId]);
 
   // Matéria selecionada
   const selectedSubject = useMemo(() => {
@@ -260,14 +355,35 @@ function QuestoesContent() {
 
           <div className="rounded-xl border border-border/80 bg-background-card p-3.5 flex flex-col justify-between shadow-sm">
             <span className="text-xs text-slate-400 font-semibold">Retenção média</span>
-            <div className="mt-1 flex items-center gap-2">
-              <RetentionBadge
-                solved={historyMetrics.totalSolved}
-                correct={historyMetrics.totalCorrect}
-                size="sm"
-                showCounts={false}
-              />
-            </div>
+            {historyMetrics.totalSolved > 0 ? (
+              <p
+                className={`text-lg sm:text-xl font-extrabold mt-1 transition-all ${
+                  historyMetrics.accuracy >= 85
+                    ? 'text-emerald-300 drop-shadow-[0_0_12px_rgba(52,211,153,0.95)]'
+                    : historyMetrics.accuracy >= 70
+                    ? 'text-teal-300 drop-shadow-[0_0_8px_rgba(45,212,191,0.75)]'
+                    : historyMetrics.accuracy >= 50
+                    ? 'text-amber-300 drop-shadow-[0_0_6px_rgba(251,191,36,0.6)]'
+                    : 'text-rose-400 drop-shadow-[0_0_4px_rgba(251,113,133,0.4)]'
+                }`}
+                style={{
+                  textShadow:
+                    historyMetrics.accuracy >= 85
+                      ? '0 0 14px rgba(52, 211, 153, 0.85), 0 0 26px rgba(52, 211, 153, 0.45)'
+                      : historyMetrics.accuracy >= 70
+                      ? '0 0 10px rgba(45, 212, 191, 0.75), 0 0 20px rgba(45, 212, 191, 0.35)'
+                      : historyMetrics.accuracy >= 50
+                      ? '0 0 8px rgba(251, 191, 36, 0.6)'
+                      : '0 0 5px rgba(251, 113, 133, 0.4)',
+                }}
+              >
+                {historyMetrics.accuracy}%
+              </p>
+            ) : (
+              <p className="text-lg sm:text-xl font-extrabold text-slate-500 mt-1">
+                —
+              </p>
+            )}
           </div>
 
           <div className="rounded-xl border border-border/80 bg-background-card p-3.5 flex flex-col justify-between shadow-sm">
@@ -329,7 +445,7 @@ function QuestoesContent() {
                     required
                     className="w-full appearance-none rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs sm:text-sm text-white focus:border-primary focus:outline-none cursor-pointer"
                   >
-                    {catalogSubjects.map((sub) => (
+                    {selectableSubjects.map((sub) => (
                       <option key={sub.code} value={sub.code}>
                         {sub.name}
                       </option>
@@ -497,7 +613,7 @@ function QuestoesContent() {
                 className="rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs text-white focus:border-primary focus:outline-none cursor-pointer"
               >
                 <option value="all">Todas as matérias</option>
-                {catalogSubjects.map((sub) => (
+                {selectableSubjects.map((sub) => (
                   <option key={sub.code} value={sub.code}>
                     {sub.code}
                   </option>

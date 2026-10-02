@@ -148,17 +148,23 @@ export function StudyTimer({
 
   const hasSubjects = Boolean(currentSubject && allSubjects.length > 0);
 
+  const targetEndTimeRef = useRef<number | null>(null);
+
   // Concluir bloco
   const handleComplete = useCallback(() => {
     if (!hasSubjects || !currentSubject) return;
     setIsRunning(false);
-
-    if (soundEnabled) {
-      soundEffects.playBlockComplete();
-    }
+    targetEndTimeRef.current = null;
 
     const totalSeconds = (currentSubject?.block_minutes || 15) * 60;
     const studiedSeconds = Math.max(0, totalSeconds - timeLeft) || totalSeconds;
+    const minutesStudied = Math.round(studiedSeconds / 60);
+    const willCompleteSubject = (currentSubject.studied_minutes + minutesStudied) >= currentSubject.allocated_minutes;
+
+    if (soundEnabled && !willCompleteSubject) {
+      soundEffects.playBlockComplete();
+    }
+
     const blocksCount = currentSubject?.blocks || Math.max(1, Math.round(studiedSeconds / 900));
 
     onCompleteBlock(studiedSeconds, blocksCount, 'countdown');
@@ -171,32 +177,89 @@ export function StudyTimer({
   const handleCompleteRef = useRef(handleComplete);
   handleCompleteRef.current = handleComplete;
 
+  // Sincronização por Timestamp Real e Segundo Plano (Mobile Background / Tab Switch)
   useEffect(() => {
-    if (!isRunning || !hasSubjects) return;
+    if (!isRunning || !hasSubjects) {
+      targetEndTimeRef.current = null;
+      return;
+    }
 
-    const interval = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          handleCompleteRef.current();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    // Define o horário de término alvo se ainda não estiver definido
+    if (!targetEndTimeRef.current) {
+      targetEndTimeRef.current = Date.now() + timeLeft * 1000;
+    }
 
-    return () => clearInterval(interval);
+    // Função de sincronização com o relógio de hardware
+    const checkElapsed = () => {
+      if (!targetEndTimeRef.current) return;
+      const now = Date.now();
+      const remaining = Math.max(0, Math.ceil((targetEndTimeRef.current - now) / 1000));
+
+      if (remaining <= 0) {
+        targetEndTimeRef.current = null;
+        setTimeLeft(0);
+        handleCompleteRef.current();
+      } else {
+        setTimeLeft(remaining);
+      }
+    };
+
+    // Intervalo de alta frequência (500ms) para animação visual fluida
+    const interval = setInterval(checkElapsed, 500);
+
+    // Escuta eventos de troca de app / retorno da tela no celular
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        checkElapsed();
+      }
+    };
+
+    const onWindowFocus = () => {
+      checkElapsed();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onWindowFocus);
+
+    // Screen Wake Lock API (mantém a tela acesa durante o estudo se suportado pelo navegador)
+    let wakeLockSentinel: any = null;
+    if (typeof navigator !== 'undefined' && 'wakeLock' in navigator) {
+      try {
+        (navigator as any).wakeLock.request('screen').then((lock: any) => {
+          wakeLockSentinel = lock;
+        }).catch(() => {});
+      } catch {}
+    }
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onWindowFocus);
+      if (wakeLockSentinel && typeof wakeLockSentinel.release === 'function') {
+        wakeLockSentinel.release().catch(() => {});
+      }
+    };
   }, [isRunning, hasSubjects]);
 
   // Alterna Iniciar / Pausar Cronômetro
   const handleToggleTimer = () => {
     if (!hasSubjects) return;
-    setIsRunning((prev) => !prev);
+    setIsRunning((prev) => {
+      const next = !prev;
+      if (next) {
+        targetEndTimeRef.current = Date.now() + timeLeft * 1000;
+      } else {
+        targetEndTimeRef.current = null;
+      }
+      return next;
+    });
   };
 
   // Reiniciar Cronômetro
   const handleRestartTimer = () => {
     if (!hasSubjects) return;
     setIsRunning(false);
+    targetEndTimeRef.current = null;
     const mins = currentSubject?.block_minutes || 15;
     setTimeLeft(mins * 60);
   };

@@ -107,6 +107,39 @@ class SoundEffects {
   }
 
   /**
+   * Alerta sonoro harmônico ao concluir todos os blocos de uma matéria (arpeggio ascendente animador).
+   */
+  playSubjectComplete() {
+    this.withContext((ctx) => {
+      const now = ctx.currentTime;
+      // Arpeggio harmônico: Sol4 (392Hz), Dó5 (523.25Hz), Mi5 (659.25Hz)
+      const notes = [
+        { freq: 392.0, start: now, duration: 0.18 },
+        { freq: 523.25, start: now + 0.14, duration: 0.22 },
+        { freq: 659.25, start: now + 0.3, duration: 1.6 },
+      ];
+
+      notes.forEach(({ freq, start, duration }) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(0.45, start + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(start);
+        osc.stop(start + duration);
+      });
+    });
+  }
+
+  /**
    * Toque de celebração ao concluir o ciclo completo (acorde triunfal maior).
    */
   playCycleVictory() {

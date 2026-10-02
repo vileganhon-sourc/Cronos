@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, CheckCircle2, HelpCircle } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
-import { useStudyContext } from '@/context/StudyContext';
+import { useStudyContext, resolveSubjectCode } from '@/context/StudyContext';
 
 interface QuestionsModalProps {
   isOpen: boolean;
@@ -33,9 +33,24 @@ export function QuestionsModal({
     activeStudyCycleNumber,
     catalogNotebooks,
     addQuestionRecord,
+    cycles,
+    questionRecords,
   } = useStudyContext();
 
-  const subjects = propSubjects && propSubjects.length > 0 ? propSubjects : activeCycleSubjects;
+  const baseSubjects = propSubjects && propSubjects.length > 0 ? propSubjects : activeCycleSubjects;
+
+  // Filtra apenas matérias iniciadas
+  const initiatedSubjects = baseSubjects.filter((s) => {
+    if (selectedSubjectId && s.id === selectedSubjectId) return true;
+    const code = (s.code || resolveSubjectCode(s.name)).toUpperCase();
+    const hasStudied = (s.studied_minutes || 0) > 0;
+    const hasQuestions =
+      (s.questions_solved || 0) > 0 ||
+      questionRecords.some((r) => r.subject_code?.toUpperCase() === code);
+    return hasStudied || hasQuestions;
+  });
+
+  const subjects = initiatedSubjects.length > 0 ? initiatedSubjects : baseSubjects;
 
   const [subjectId, setSubjectId] = useState<string>('');
   const [notebookId, setNotebookId] = useState<string>('');
@@ -68,9 +83,34 @@ export function QuestionsModal({
   const selectedSubject = subjects.find((s) => s.id === subjectId);
   const subjectCode = selectedSubject?.code || selectedSubject?.name.match(/\(([A-Z]+)\)/)?.[1] || '';
 
-  const relevantNotebooks = catalogNotebooks.filter(
-    (nb) => !subjectCode || nb.subject_code.toUpperCase() === subjectCode.toUpperCase()
-  );
+  // Cadernos iniciados da matéria selecionada
+  const assignedCodes = new Set<string>();
+  cycles.forEach((c) => {
+    c.subjects.forEach((s) => {
+      const code = (s.code || resolveSubjectCode(s.name)).toUpperCase();
+      if (code === subjectCode.toUpperCase() && s.assigned_notebooks) {
+        s.assigned_notebooks.forEach((ac) => {
+          if (ac) assignedCodes.add(ac.toUpperCase());
+        });
+      }
+    });
+  });
+
+  const relevantNotebooks = catalogNotebooks.filter((nb) => {
+    if (subjectCode && nb.subject_code.toUpperCase() !== subjectCode.toUpperCase()) return false;
+    if (selectedNotebookId && nb.id === selectedNotebookId) return true;
+    if ((nb.questions_solved || 0) > 0) return true;
+    if (
+      questionRecords.some(
+        (r) => r.notebook_id === nb.id || (r.notebook_name && r.notebook_name.includes(nb.name))
+      )
+    )
+      return true;
+    const match = nb.name.match(/\b(CA\d+)\b/i);
+    const caCode = match ? match[1].toUpperCase() : `CA${String(nb.display_order).padStart(2, '0')}`;
+    if (assignedCodes.has(caCode)) return true;
+    return false;
+  });
 
   if (!isOpen) return null;
 
