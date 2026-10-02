@@ -39,6 +39,7 @@ export interface CycleSubject {
   blocks?: number;
   block_minutes?: number;
   assigned_notebooks?: string[];
+  selected_notebook_ids?: string[];
   is_revision?: boolean;
 }
 

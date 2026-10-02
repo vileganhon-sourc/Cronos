@@ -28,6 +28,7 @@ export interface CycleSubjectItem {
   questions_solved?: number;
   questions_correct?: number;
   assigned_notebooks?: string[];
+  selected_notebook_ids?: string[];
   is_revision?: boolean;
 }
 
@@ -173,6 +174,21 @@ interface StudyContextType {
     blockMinutes: number
   ) => void;
   reorderCycleSubjects: (cycleNumber: number, fromIndex: number, toIndex: number) => void;
+  toggleCycleSubjectNotebook: (
+    cycleNumber: number,
+    subjectId: string,
+    notebookId: string
+  ) => void;
+  setCycleSubjectNotebooks: (
+    cycleNumber: number,
+    subjectId: string,
+    notebookIds: string[]
+  ) => void;
+  selectAllCycleSubjectNotebooks: (
+    cycleNumber: number,
+    subjectId: string,
+    selectAll: boolean
+  ) => void;
   createCycle: (name: string, description?: string) => void;
   resetStudySessions: (resetQuestions?: boolean) => void;
   resetAllDefaults: () => void;
@@ -382,6 +398,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             let meta: {
               code?: string;
               assigned_notebooks?: string[];
+              selected_notebook_ids?: string[];
               is_revision?: boolean;
               block_minutes?: number;
               last_studied?: string;
@@ -405,6 +422,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             const sessStudied = sessionMinutesMap[s.id] || 0;
             let localStudied = 0;
             let localAssignments: string[] = [];
+            let localSelectedNotebooks: string[] | undefined;
             let localTotalMins: number | undefined;
             let localBlockMins: number | undefined;
 
@@ -416,6 +434,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
                 }
                 if (lSub.assigned_notebooks && lSub.assigned_notebooks.length > 0) {
                   localAssignments = lSub.assigned_notebooks;
+                }
+                if (lSub.selected_notebook_ids && lSub.selected_notebook_ids.length > 0) {
+                  localSelectedNotebooks = lSub.selected_notebook_ids;
                 }
                 if (lSub.total_minutes && lSub.total_minutes > 0) localTotalMins = lSub.total_minutes;
                 if (lSub.block_minutes && lSub.block_minutes > 0) localBlockMins = lSub.block_minutes;
@@ -437,6 +458,11 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             const localCatSub = localSubjectsCache.find((cs) => cs.code?.toUpperCase() === code.toUpperCase());
             const finalName = localCatSub?.name || s.name;
 
+            const selectedNotebookIds =
+              s.selected_notebook_ids ||
+              meta.selected_notebook_ids ||
+              localSelectedNotebooks;
+
             return {
               id: s.id,
               code,
@@ -451,6 +477,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
               questions_correct: s.questions_correct || 0,
               display_order: s.display_order,
               assigned_notebooks: assignedNotebooks,
+              selected_notebook_ids: selectedNotebookIds,
               is_revision: s.is_revision || meta.is_revision || false,
             };
           });
@@ -652,6 +679,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         questions_solved: sub.questions_solved || 0,
         questions_correct: sub.questions_correct || 0,
         assigned_notebooks: sub.assigned_notebooks || [],
+        selected_notebook_ids: sub.selected_notebook_ids,
         is_revision: sub.is_revision || false,
         created_at: new Date().toISOString(),
       };
@@ -1025,6 +1053,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const meta = {
         code: targetSub.code || resolveSubjectCode(targetSub.name),
         assigned_notebooks: targetSub.assigned_notebooks || [],
+        selected_notebook_ids: targetSub.selected_notebook_ids,
         is_revision: Boolean(targetSub.is_revision),
         block_minutes: blockMins,
       };
@@ -1077,6 +1106,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const meta = {
         code: targetSub.code || resolveSubjectCode(targetSub.name),
         assigned_notebooks: targetSub.assigned_notebooks || [],
+        selected_notebook_ids: targetSub.selected_notebook_ids,
         is_revision: Boolean(targetSub.is_revision),
         block_minutes: safeBlockMins,
       };
@@ -1195,6 +1225,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const meta = {
         code: subCode,
         assigned_notebooks: updatedAssignments,
+        selected_notebook_ids: targetSub?.selected_notebook_ids,
         is_revision: isRevision,
         block_minutes: blockMins,
         last_studied: notebookCode,
@@ -1578,9 +1609,14 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
     // Persistência em nuvem (Supabase) via notes JSON
     if (userId && isUUID(subjectId)) {
+      const targetSub = cycles
+        .find((c) => c.cycle_number === cycleNumber)
+        ?.subjects.find((s) => s.id === subjectId);
+
       const meta = {
         code: subCode,
         assigned_notebooks: updatedAssignments,
+        selected_notebook_ids: targetSub?.selected_notebook_ids,
         is_revision: isRevision,
         block_minutes: blockMinutes,
         last_studied: notebookCode,
@@ -1662,11 +1698,25 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     currentCycleNumber?: number
   ): NotebookItem | null => {
     const code = subjectCode.trim().toUpperCase();
-    const subjectNbs = catalogNotebooks
+    let subjectNbs = catalogNotebooks
       .filter((nb) => nb.subject_code.toUpperCase() === code)
       .sort((a, b) => a.display_order - b.display_order);
 
     if (subjectNbs.length === 0) return null;
+
+    // Filtra apenas os cadernos selecionados para a matéria no ciclo atual (se houver restrição)
+    if (currentCycleNumber) {
+      const curCycle = cycles.find((c) => c.cycle_number === currentCycleNumber);
+      const curSub = curCycle?.subjects.find(
+        (s) => (s.code || resolveSubjectCode(s.name)).toUpperCase() === code
+      );
+      if (curSub && Array.isArray(curSub.selected_notebook_ids) && curSub.selected_notebook_ids.length > 0) {
+        const filtered = subjectNbs.filter((nb) => curSub.selected_notebook_ids!.includes(nb.id));
+        if (filtered.length > 0) {
+          subjectNbs = filtered;
+        }
+      }
+    }
 
     const lastCode = getLastStudiedNotebookForSubject(code, currentCycleNumber);
     if (!lastCode) {
@@ -1726,6 +1776,91 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
     // Se absolutamente TODOS os cadernos da matéria estão zerados, retorna o atual
     return currentNb;
+  };
+
+  const setCycleSubjectNotebooks = (
+    cycleNumber: number,
+    subjectId: string,
+    notebookIds: string[]
+  ) => {
+    let targetSub: CycleSubjectItem | undefined;
+
+    setCycles((prev) =>
+      prev.map((c) => {
+        if (c.cycle_number !== cycleNumber) return c;
+        return {
+          ...c,
+          subjects: c.subjects.map((sub) => {
+            if (sub.id !== subjectId) return sub;
+            targetSub = { ...sub, selected_notebook_ids: notebookIds };
+            return targetSub;
+          }),
+        };
+      })
+    );
+
+    if (userId && isUUID(subjectId) && targetSub) {
+      const blockMins = targetSub.block_minutes || 15;
+      const meta = {
+        code: targetSub.code || resolveSubjectCode(targetSub.name),
+        assigned_notebooks: targetSub.assigned_notebooks || [],
+        selected_notebook_ids: notebookIds,
+        is_revision: Boolean(targetSub.is_revision),
+        block_minutes: blockMins,
+      };
+
+      supabase
+        .from('cycle_subjects')
+        .update({ notes: JSON.stringify(meta) })
+        .eq('id', subjectId)
+        .then(({ error }) => {
+          if (error) console.error('Erro ao salvar cadernos selecionados no Supabase:', error);
+        });
+    }
+  };
+
+  const toggleCycleSubjectNotebook = (
+    cycleNumber: number,
+    subjectId: string,
+    notebookId: string
+  ) => {
+    const targetCycle = cycles.find((c) => c.cycle_number === cycleNumber);
+    const targetSub = targetCycle?.subjects.find((s) => s.id === subjectId);
+    if (!targetSub) return;
+
+    const sCode = (targetSub.code || resolveSubjectCode(targetSub.name)).toUpperCase();
+    const allSubjectNbs = catalogNotebooks.filter((nb) => nb.subject_code.toUpperCase() === sCode);
+    const allNbIds = allSubjectNbs.map((nb) => nb.id);
+
+    // Se ainda não havia seleção explícita, o padrão é todos selecionados
+    const currentSelected = Array.isArray(targetSub.selected_notebook_ids)
+      ? targetSub.selected_notebook_ids
+      : allNbIds;
+
+    let updatedSelected: string[];
+    if (currentSelected.includes(notebookId)) {
+      updatedSelected = currentSelected.filter((id) => id !== notebookId);
+    } else {
+      updatedSelected = [...currentSelected, notebookId];
+    }
+
+    setCycleSubjectNotebooks(cycleNumber, subjectId, updatedSelected);
+  };
+
+  const selectAllCycleSubjectNotebooks = (
+    cycleNumber: number,
+    subjectId: string,
+    selectAll: boolean
+  ) => {
+    const targetCycle = cycles.find((c) => c.cycle_number === cycleNumber);
+    const targetSub = targetCycle?.subjects.find((s) => s.id === subjectId);
+    if (!targetSub) return;
+
+    const sCode = (targetSub.code || resolveSubjectCode(targetSub.name)).toUpperCase();
+    const allSubjectNbs = catalogNotebooks.filter((nb) => nb.subject_code.toUpperCase() === sCode);
+    const updatedSelected = selectAll ? allSubjectNbs.map((nb) => nb.id) : [];
+
+    setCycleSubjectNotebooks(cycleNumber, subjectId, updatedSelected);
   };
 
   const createCycle = (name: string, description = '') => {
@@ -1925,6 +2060,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         updateCycleSubjectBlocks,
         updateCycleSubjectTime,
         reorderCycleSubjects,
+        toggleCycleSubjectNotebook,
+        setCycleSubjectNotebooks,
+        selectAllCycleSubjectNotebooks,
         createCycle,
         resetStudySessions,
         resetAllDefaults,

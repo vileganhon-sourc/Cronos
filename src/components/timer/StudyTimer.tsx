@@ -44,13 +44,23 @@ export function StudyTimer({
   // Garante fallback correto quando propNotebookId for string vazia ""
   const activeNotebookId = (propNotebookId && propNotebookId.trim() !== '') ? propNotebookId : internalNotebookId;
 
-  // Filtrar cadernos da matéria atualmente selecionada
+  // Filtrar cadernos da matéria atualmente selecionada (respeitando cadernos incluídos no ciclo)
   const subjectNotebooks = useMemo(() => {
     if (!currentSubject) return [];
     const code =
       currentSubject.code ||
       resolveSubjectCode(currentSubject.name, currentSubject.display_order);
-    return catalogNotebooks.filter((nb) => nb.subject_code === code);
+    const nbs = catalogNotebooks.filter((nb) => nb.subject_code === code);
+    if (
+      Array.isArray(currentSubject.selected_notebook_ids) &&
+      currentSubject.selected_notebook_ids.length > 0
+    ) {
+      const filtered = nbs.filter((nb) =>
+        currentSubject.selected_notebook_ids!.includes(nb.id)
+      );
+      if (filtered.length > 0) return filtered;
+    }
+    return nbs;
   }, [catalogNotebooks, currentSubject]);
 
   const prevSubjectIdRef = useRef<string | null>(null);

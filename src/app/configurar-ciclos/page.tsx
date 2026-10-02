@@ -21,6 +21,10 @@ import {
   Layers,
   Clock,
   Pencil,
+  Check,
+  CheckSquare,
+  Square,
+  ListChecks,
 } from 'lucide-react';
 
 export default function ConfigurarCiclosPage() {
@@ -37,6 +41,8 @@ export default function ConfigurarCiclosPage() {
     updateCycleSubjectBlocks,
     updateCycleSubjectTime,
     reorderCycleSubjects,
+    toggleCycleSubjectNotebook,
+    selectAllCycleSubjectNotebooks,
     createCycle,
     updateCatalogSubject,
   } = useStudyContext();
@@ -236,6 +242,21 @@ export default function ConfigurarCiclosPage() {
                   (nb) => nb.subject_code === subject.code
                 );
 
+                // Cadernos selecionados para este ciclo (se undefined, todos selecionados por padrão)
+                const selectedNotebookIds =
+                  subject.selected_notebook_ids ?? subjectNotebooks.map((nb) => nb.id);
+                const activeNotebooksCount = subjectNotebooks.filter((nb) =>
+                  selectedNotebookIds.includes(nb.id)
+                ).length;
+                const isAllSelected =
+                  subjectNotebooks.length > 0 &&
+                  activeNotebooksCount === subjectNotebooks.length;
+                const isNoneSelected = activeNotebooksCount === 0;
+
+                const activeQuestionsCount = subjectNotebooks
+                  .filter((nb) => selectedNotebookIds.includes(nb.id))
+                  .reduce((sum, nb) => sum + (nb.questions_count || 0), 0);
+
                 const totalSubjectQuestions = subjectNotebooks.reduce(
                   (sum, nb) => sum + (nb.questions_count || 0),
                   0
@@ -291,10 +312,19 @@ export default function ConfigurarCiclosPage() {
                             <h3 className="text-sm sm:text-base font-bold text-white truncate">
                               {subject.name}
                             </h3>
-                            <p className="text-xs text-slate-400 mt-0.5">
-                              {subjectNotebooks.length} Cadernos de Questões vinculados ·{' '}
+                            <p className="text-xs text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span>{subjectNotebooks.length} Cadernos no Acervo</span>
+                              <span>·</span>
+                              <span
+                                className={`font-semibold ${
+                                  activeNotebooksCount > 0 ? 'text-emerald-400' : 'text-amber-400'
+                                }`}
+                              >
+                                {activeNotebooksCount} de {subjectNotebooks.length} no Ciclo {activeCycleNumber}
+                              </span>
+                              <span>·</span>
                               <span className="text-primary-light font-medium">
-                                {totalSubjectQuestions.toLocaleString('pt-BR')} Questões
+                                {activeQuestionsCount.toLocaleString('pt-BR')} Questões
                               </span>
                             </p>
                           </div>
@@ -338,7 +368,7 @@ export default function ConfigurarCiclosPage() {
                           <button
                             onClick={() => toggleExpand(subject.code)}
                             className="rounded-lg border border-border bg-background-elevated/70 p-1.5 text-slate-400 hover:text-white transition"
-                            title={isExpanded ? 'Recolher cadernos' : 'Ver cadernos vinculados'}
+                            title={isExpanded ? 'Recolher cadernos' : 'Ver e selecionar cadernos do ciclo'}
                           >
                             {isExpanded ? (
                               <ChevronUp className="h-4 w-4" />
@@ -405,10 +435,50 @@ export default function ConfigurarCiclosPage() {
                       </div>
                     </div>
 
-                    {/* Cadernos Vinculados a Esta Matéria */}
+                    {/* Cadernos Vinculados a Esta Matéria e Seleção no Ciclo */}
                     {isExpanded && (
-                      <div className="mt-4 border-t border-border/50 pt-3">
-                        <div className="flex items-center justify-between gap-3 mb-3">
+                      <div className="mt-4 border-t border-border/50 pt-3.5 space-y-3">
+                        {/* Barra de Ações Rápidas de Seleção de Cadernos */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-border/70 bg-background/50 p-3">
+                          <div className="flex items-center gap-2">
+                            <ListChecks className="h-4 w-4 text-primary-light shrink-0" />
+                            <div>
+                              <p className="text-xs font-bold text-slate-100">
+                                Cadernos Integrantes do Ciclo {activeCycleNumber}
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                Marque ou desmarque os cadernos que farão parte deste ciclo:
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 self-start sm:self-center">
+                            <button
+                              type="button"
+                              onClick={() => selectAllCycleSubjectNotebooks(activeCycleNumber, subject.id, true)}
+                              disabled={isAllSelected}
+                              className="flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary-light hover:bg-primary/20 disabled:opacity-30 disabled:cursor-not-allowed transition"
+                              title="Marcar todos os cadernos para este ciclo"
+                            >
+                              <CheckSquare className="h-3.5 w-3.5" />
+                              <span>Selecionar Todos</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => selectAllCycleSubjectNotebooks(activeCycleNumber, subject.id, false)}
+                              disabled={isNoneSelected}
+                              className="flex items-center gap-1.5 rounded-lg border border-border bg-background-elevated/70 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"
+                              title="Desmarcar todos os cadernos deste ciclo"
+                            >
+                              <Square className="h-3.5 w-3.5" />
+                              <span>Desmarcar Todos</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Barra de Busca e Atalho para Acervo */}
+                        <div className="flex items-center justify-between gap-3">
                           <div className="relative w-full max-w-xs">
                             <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
                             <input
@@ -427,42 +497,98 @@ export default function ConfigurarCiclosPage() {
 
                           <Link
                             href="/cadernos"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary-light hover:underline"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary-light hover:underline shrink-0"
                           >
                             <span>Gerenciar no Acervo</span>
                             <ExternalLink className="h-3 w-3" />
                           </Link>
                         </div>
 
-                        <div className="max-h-72 overflow-y-auto pr-1 space-y-2">
+                        {/* Lista de Cadernos com Seleção Interativa */}
+                        <div className="max-h-80 overflow-y-auto pr-1 space-y-2">
                           {displayedNotebooks.length === 0 ? (
                             <p className="text-center py-4 text-xs text-slate-500">
                               Nenhum caderno encontrado para essa busca.
                             </p>
                           ) : (
-                            displayedNotebooks.map((nb) => (
-                              <div
-                                key={nb.id}
-                                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-border/70 bg-background/40 p-3 hover:border-border-hover transition"
-                              >
-                                <div className="flex items-start gap-2.5">
-                                  <span className="mt-0.5 rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary-light shrink-0">
-                                    CA{String(nb.display_order).padStart(2, '0')}
-                                  </span>
-                                  <div>
-                                    <p className="text-xs font-semibold text-slate-100">{nb.name}</p>
-                                    <p className="text-[11px] text-slate-400">{nb.topics}</p>
+                            displayedNotebooks.map((nb) => {
+                              const isIncluded = selectedNotebookIds.includes(nb.id);
+                              return (
+                                <div
+                                  key={nb.id}
+                                  onClick={() => toggleCycleSubjectNotebook(activeCycleNumber, subject.id, nb.id)}
+                                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border p-3 cursor-pointer transition-all duration-150 select-none ${
+                                    isIncluded
+                                      ? 'border-primary/50 bg-primary/10 hover:border-primary hover:bg-primary/15 shadow-sm shadow-primary/5'
+                                      : 'border-border/60 bg-background/30 hover:border-border hover:bg-background/50 opacity-60'
+                                  }`}
+                                >
+                                  <div className="flex items-start gap-3 min-w-0">
+                                    {/* Checkbox Interativo */}
+                                    <div
+                                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border transition ${
+                                        isIncluded
+                                          ? 'border-primary bg-primary text-white shadow-sm shadow-primary/30'
+                                          : 'border-slate-600 bg-background-elevated/80 text-transparent'
+                                      }`}
+                                    >
+                                      <Check
+                                        className={`h-3.5 w-3.5 stroke-[3] ${
+                                          isIncluded ? 'opacity-100' : 'opacity-0'
+                                        }`}
+                                      />
+                                    </div>
+
+                                    {/* Código do Caderno CA */}
+                                    <span
+                                      className={`mt-0.5 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold shrink-0 border ${
+                                        isIncluded
+                                          ? 'border-primary/40 bg-primary/20 text-primary-light'
+                                          : 'border-slate-700 bg-slate-800/80 text-slate-400'
+                                      }`}
+                                    >
+                                      CA{String(nb.display_order).padStart(2, '0')}
+                                    </span>
+
+                                    {/* Título e Tópicos */}
+                                    <div className="min-w-0">
+                                      <p
+                                        className={`text-xs font-semibold ${
+                                          isIncluded ? 'text-white' : 'text-slate-300'
+                                        }`}
+                                      >
+                                        {nb.name}
+                                      </p>
+                                      <p className="text-[11px] text-slate-400 line-clamp-1">{nb.topics}</p>
+                                    </div>
+                                  </div>
+
+                                  {/* Badge de Status e Contador de Questões */}
+                                  <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                                    <span
+                                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
+                                        isIncluded
+                                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                                          : 'bg-slate-800 text-slate-400 border-slate-700'
+                                      }`}
+                                    >
+                                      {isIncluded ? 'Ativo no Ciclo' : 'Excluído do Ciclo'}
+                                    </span>
+
+                                    <div className="flex items-center gap-1.5 bg-background-elevated/80 border border-border/80 rounded-lg px-2.5 py-1">
+                                      <span
+                                        className={`font-mono text-xs font-bold ${
+                                          isIncluded ? 'text-primary-light' : 'text-slate-400'
+                                        }`}
+                                      >
+                                        {nb.questions_count}
+                                      </span>
+                                      <span className="text-[10px] text-slate-500">questões</span>
+                                    </div>
                                   </div>
                                 </div>
-
-                                <div className="flex items-center gap-1.5 bg-background/80 border border-border/80 rounded-lg px-2.5 py-1 self-end sm:self-center">
-                                  <span className="font-mono text-xs font-bold text-primary-light">
-                                    {nb.questions_count}
-                                  </span>
-                                  <span className="text-[10px] text-slate-500">questões</span>
-                                </div>
-                              </div>
-                            ))
+                              );
+                            })
                           )}
                         </div>
                       </div>
