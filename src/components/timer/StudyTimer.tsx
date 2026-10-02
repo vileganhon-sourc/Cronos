@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Play, Pause, CheckCircle2, RotateCcw, Clock, BookOpen } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
-import { soundEffects } from '@/lib/audio';
+import { soundEffects, triggerVibration, requestNotificationPermission, sendTimerNotification } from '@/lib/audio';
 import { useStudyContext, resolveSubjectCode } from '@/context/StudyContext';
 import { SevenSegmentTimer } from './SevenSegmentTimer';
 
@@ -41,7 +41,8 @@ export function StudyTimer({
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [internalNotebookId, setInternalNotebookId] = useState<string>('');
 
-  const activeNotebookId = propNotebookId ?? internalNotebookId;
+  // Garante fallback correto quando propNotebookId for string vazia ""
+  const activeNotebookId = (propNotebookId && propNotebookId.trim() !== '') ? propNotebookId : internalNotebookId;
 
   // Filtrar cadernos da matéria atualmente selecionada
   const subjectNotebooks = useMemo(() => {
@@ -120,7 +121,7 @@ export function StudyTimer({
         targetNb = subjectNotebooks[0];
       }
 
-      if (targetNb && targetNb.id !== activeNotebookId) {
+      if (targetNb) {
         setInternalNotebookId(targetNb.id);
         onSelectNotebook?.(targetNb.id);
       }
@@ -165,19 +166,30 @@ export function StudyTimer({
       soundEffects.playBlockComplete();
     }
 
+    triggerVibration([400, 200, 400, 200, 600]);
+
+    const activeNotebookCode = activeNb
+      ? (activeNb.name.match(/\b(CA\d+)\b/i)?.[1]?.toUpperCase() || `CA${String(activeNb.display_order).padStart(2, '0')}`)
+      : '';
+
+    sendTimerNotification(
+      '⏰ Bloco Finalizado!',
+      `Você completou o bloco de ${currentSubject.name} (${activeNotebookCode || 'Estudo'}).`
+    );
+
     const blocksCount = currentSubject?.blocks || Math.max(1, Math.round(studiedSeconds / 900));
 
     onCompleteBlock(studiedSeconds, blocksCount, 'countdown');
 
     // Reseta para o próximo bloco
     setTimeLeft(totalSeconds);
-  }, [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, timeLeft]);
+  }, [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, timeLeft, activeNb]);
 
   // Tick do cronômetro desacoplado para não recriar a cada segundo
   const handleCompleteRef = useRef(handleComplete);
   handleCompleteRef.current = handleComplete;
 
-  // Sincronização por Timestamp Real e Segundo Plano (Mobile Background / Tab Switch)
+  // Sincronização por Timestamp Real e Segundo Plano (Mobile Background / Web Worker / Tab Switch)
   useEffect(() => {
     if (!isRunning || !hasSubjects) {
       targetEndTimeRef.current = null;
@@ -204,18 +216,50 @@ export function StudyTimer({
       }
     };
 
-    // Intervalo de alta frequência (500ms) para animação visual fluida
-    const interval = setInterval(checkElapsed, 500);
+    // Web Worker para manter ticks ativos em segundo plano no celular
+    let worker: Worker | null = null;
+    let interval: NodeJS.Timeout | null = null;
+
+    try {
+      const workerBlob = new Blob(
+        [
+          `let timer = null;
+           self.onmessage = function(e) {
+             if (e.data === 'start') {
+               if (timer) clearInterval(timer);
+               timer = setInterval(() => self.postMessage('tick'), 500);
+             } else if (e.data === 'stop') {
+               if (timer) clearInterval(timer);
+               timer = null;
+             }
+           };`,
+        ],
+        { type: 'application/javascript' }
+      );
+      const workerUrl = URL.createObjectURL(workerBlob);
+      worker = new Worker(workerUrl);
+      worker.onmessage = () => {
+        checkElapsed();
+      };
+      worker.postMessage('start');
+    } catch {
+      // Fallback para setInterval se Web Worker não estiver disponível
+      interval = setInterval(checkElapsed, 500);
+    }
 
     // Escuta eventos de troca de app / retorno da tela no celular
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         checkElapsed();
+        soundEffects.init();
+        soundEffects.checkPending();
       }
     };
 
     const onWindowFocus = () => {
       checkElapsed();
+      soundEffects.init();
+      soundEffects.checkPending();
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -225,14 +269,23 @@ export function StudyTimer({
     let wakeLockSentinel: any = null;
     if (typeof navigator !== 'undefined' && 'wakeLock' in navigator) {
       try {
-        (navigator as any).wakeLock.request('screen').then((lock: any) => {
-          wakeLockSentinel = lock;
-        }).catch(() => {});
+        (navigator as any).wakeLock
+          .request('screen')
+          .then((lock: any) => {
+            wakeLockSentinel = lock;
+          })
+          .catch(() => {});
       } catch {}
     }
 
     return () => {
-      clearInterval(interval);
+      if (worker) {
+        worker.postMessage('stop');
+        worker.terminate();
+      }
+      if (interval) {
+        clearInterval(interval);
+      }
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('focus', onWindowFocus);
       if (wakeLockSentinel && typeof wakeLockSentinel.release === 'function') {
@@ -247,6 +300,8 @@ export function StudyTimer({
     setIsRunning((prev) => {
       const next = !prev;
       if (next) {
+        soundEffects.init();
+        requestNotificationPermission();
         targetEndTimeRef.current = Date.now() + timeLeft * 1000;
       } else {
         targetEndTimeRef.current = null;

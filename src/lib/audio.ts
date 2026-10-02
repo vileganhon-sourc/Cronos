@@ -6,6 +6,7 @@
 
 class SoundEffects {
   private ctx: AudioContext | null = null;
+  private pendingSound: 'block' | 'subject' | 'cycle' | null = null;
 
   public init(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -77,6 +78,9 @@ class SoundEffects {
    * Alerta harmônico de término de bloco de estudo (sino zen tibetano suave).
    */
   playBlockComplete() {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      this.pendingSound = 'block';
+    }
     this.withContext((ctx) => {
       const now = ctx.currentTime;
       const osc1 = ctx.createOscillator();
@@ -110,6 +114,9 @@ class SoundEffects {
    * Alerta sonoro harmônico ao concluir todos os blocos de uma matéria (arpeggio ascendente animador).
    */
   playSubjectComplete() {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      this.pendingSound = 'subject';
+    }
     this.withContext((ctx) => {
       const now = ctx.currentTime;
       // Arpeggio harmônico: Sol4 (392Hz), Dó5 (523.25Hz), Mi5 (659.25Hz)
@@ -143,6 +150,9 @@ class SoundEffects {
    * Toque de celebração ao concluir o ciclo completo (acorde triunfal maior).
    */
   playCycleVictory() {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      this.pendingSound = 'cycle';
+    }
     this.withContext((ctx) => {
       const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
       notes.forEach((freq, idx) => {
@@ -165,11 +175,64 @@ class SoundEffects {
       });
     });
   }
+
+  /**
+   * Executa som pendente ao retornar para primeiro plano
+   */
+  checkPending() {
+    if (this.pendingSound) {
+      const pending = this.pendingSound;
+      this.pendingSound = null;
+      if (pending === 'block') this.playBlockComplete();
+      else if (pending === 'subject') this.playSubjectComplete();
+      else if (pending === 'cycle') this.playCycleVictory();
+    }
+  }
 }
 
 export const soundEffects = new SoundEffects();
 
-// Desbloqueia o AudioContext no primeiro clique/toque na página
+/**
+ * Vibração tátil no celular (se suportado pelo navegador)
+ */
+export const triggerVibration = (pattern: number | number[] = [400, 200, 400, 200, 600]) => {
+  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    try {
+      navigator.vibrate(pattern);
+    } catch {}
+  }
+};
+
+/**
+ * Solicita permissão para notificações web no celular / navegador
+ */
+export const requestNotificationPermission = async () => {
+  if (typeof window !== 'undefined' && 'Notification' in window) {
+    if (Notification.permission === 'default') {
+      try {
+        await Notification.requestPermission();
+      } catch {}
+    }
+  }
+};
+
+/**
+ * Envia notificação de sistema para alertar o usuário mesmo com outro app aberto
+ */
+export const sendTimerNotification = (title: string, body: string) => {
+  if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+    try {
+      new Notification(title, {
+        body,
+        icon: '/favicon.ico',
+        badge: '/favicon.ico',
+        tag: 'cronos-study-timer',
+      });
+    } catch {}
+  }
+};
+
+// Desbloqueia o AudioContext no primeiro clique/toque na página e sincroniza retorno de tela
 if (typeof window !== 'undefined') {
   const unlock = () => {
     soundEffects.init();
@@ -180,4 +243,12 @@ if (typeof window !== 'undefined') {
   window.addEventListener('click', unlock, { once: true, passive: true });
   window.addEventListener('keydown', unlock, { once: true, passive: true });
   window.addEventListener('touchstart', unlock, { once: true, passive: true });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      soundEffects.init();
+      soundEffects.checkPending();
+    }
+  });
 }
+

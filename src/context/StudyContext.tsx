@@ -1184,6 +1184,15 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     const targetSub = targetCycle?.subjects.find((s) => s.id === subjectId);
     const currentStudied = targetSub?.studied_minutes || 0;
     const newStudied = currentStudied + minutes;
+    const blockMins = targetSub?.block_minutes || 15;
+    const blockIdx = Math.min(
+      (targetSub?.blocks || 4) - 1,
+      Math.floor(currentStudied / blockMins)
+    );
+
+    let updatedAssignments: string[] = [];
+    let subCode = targetSub?.code || (targetSub ? resolveSubjectCode(targetSub.name) : '');
+    let isRevision = Boolean(targetSub?.is_revision);
 
     setCycles((prev) =>
       prev.map((c) => {
@@ -1192,9 +1201,17 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           ...c,
           subjects: c.subjects.map((sub) => {
             if (sub.id !== subjectId) return sub;
+            const currentAssignments = [...(sub.assigned_notebooks || [])];
+            if (notebookCode) {
+              currentAssignments[blockIdx] = notebookCode;
+            }
+            updatedAssignments = currentAssignments;
+            subCode = sub.code || resolveSubjectCode(sub.name);
+            isRevision = Boolean(sub.is_revision);
             return {
               ...sub,
               studied_minutes: (sub.studied_minutes || 0) + minutes,
+              assigned_notebooks: currentAssignments,
             };
           }),
         };
@@ -1203,9 +1220,20 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
     // Persistência em nuvem (Supabase)
     if (userId && isUUID(subjectId)) {
+      const meta = {
+        code: subCode,
+        assigned_notebooks: updatedAssignments,
+        is_revision: isRevision,
+        block_minutes: blockMins,
+        last_studied: notebookCode,
+      };
+
       supabase
         .from('cycle_subjects')
-        .update({ studied_minutes: newStudied })
+        .update({
+          studied_minutes: newStudied,
+          notes: JSON.stringify(meta),
+        })
         .eq('id', subjectId)
         .then(({ error }) => {
           if (error) console.error('Erro ao persistir studied_minutes no Supabase:', error);
