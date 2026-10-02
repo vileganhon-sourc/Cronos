@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { Navbar } from '@/components/layout/Navbar';
 import { QuestionsModal } from '@/components/modals/QuestionsModal';
+import { EditSubjectModal } from '@/components/modals/EditSubjectModal';
 import { useStudyContext, CatalogSubject } from '@/context/StudyContext';
 import {
   BookOpen,
@@ -26,6 +27,15 @@ export default function CadernosPage() {
   const [isQuestionsModalOpen, setIsQuestionsModalOpen] = useState(false);
   const [selectedSubjectIdForModal, setSelectedSubjectIdForModal] = useState<string>('');
   const [selectedNotebookIdForModal, setSelectedNotebookIdForModal] = useState<string>('');
+
+  // Estado de Edição Completa da Matéria
+  const [selectedSubjectToEdit, setSelectedSubjectToEdit] = useState<CatalogSubject | null>(null);
+  const [isEditSubjectModalOpen, setIsEditSubjectModalOpen] = useState(false);
+
+  const handleOpenEditSubject = (subject: CatalogSubject) => {
+    setSelectedSubjectToEdit(subject);
+    setIsEditSubjectModalOpen(true);
+  };
 
   // Estado do Accordion (recolhido por padrão para simetria com Configurar Ciclos)
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
@@ -63,26 +73,6 @@ export default function CadernosPage() {
     }
     setSelectedNotebookIdForModal(notebookId || '');
     setIsQuestionsModalOpen(true);
-  };
-
-  // Edição de Matéria
-  const [editingSubjectCode, setEditingSubjectCode] = useState<string | null>(null);
-  const [editingSubjectName, setEditingSubjectName] = useState('');
-
-  const startEditSubject = (subject: CatalogSubject) => {
-    setEditingSubjectCode(subject.code);
-    setEditingSubjectName(subject.name);
-  };
-
-  const saveEditSubject = (code: string) => {
-    if (editingSubjectName.trim()) {
-      updateCatalogSubject(code, { name: editingSubjectName.trim() });
-    }
-    setEditingSubjectCode(null);
-  };
-
-  const cancelEditSubject = () => {
-    setEditingSubjectCode(null);
   };
 
   // Edição de Caderno
@@ -303,46 +293,22 @@ export default function CadernosPage() {
                     />
 
                     <div>
-                      {editingSubjectCode === subject.code ? (
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <input
-                            type="text"
-                            value={editingSubjectName}
-                            onChange={(e) => setEditingSubjectName(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') saveEditSubject(subject.code);
-                              if (e.key === 'Escape') cancelEditSubject();
-                            }}
-                            autoFocus
-                            placeholder="Nome da Matéria"
-                            className="rounded-lg border border-primary bg-background/95 px-2.5 py-1 text-xs sm:text-sm font-bold text-white focus:outline-none min-w-[200px]"
-                          />
-                          <button
-                            onClick={() => saveEditSubject(subject.code)}
-                            className="rounded-lg bg-emerald-600 px-2 py-1 text-xs font-bold text-white hover:bg-emerald-500 transition shadow-sm flex items-center gap-1"
-                            title="Salvar"
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                            <span>Salvar</span>
-                          </button>
-                          <button
-                            onClick={cancelEditSubject}
-                            className="rounded-lg bg-background-elevated px-2 py-1 text-xs text-slate-400 hover:text-white transition"
-                            title="Cancelar"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h2 className="text-sm sm:text-base font-bold text-white">{subject.name}</h2>
-                          {subject.is_revision && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                              Revisar
-                            </span>
-                          )}
-                        </div>
-                      )}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="text-sm sm:text-base font-bold text-white">{subject.name}</h2>
+                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-white/10 text-slate-300 border border-white/10">
+                          {subject.code}
+                        </span>
+                        {subject.group && (
+                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700/60 hidden sm:inline-block">
+                            {subject.group}
+                          </span>
+                        )}
+                        {subject.is_revision && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                            Revisar
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-slate-400 mt-0.5">
                         <strong className="text-slate-200">
                           {subjectNotebooks.length} Cadernos
@@ -387,15 +353,9 @@ export default function CadernosPage() {
                     </button>
 
                     <button
-                      onClick={() => {
-                        if (editingSubjectCode === subject.code) {
-                          cancelEditSubject();
-                        } else {
-                          startEditSubject(subject);
-                        }
-                      }}
+                      onClick={() => handleOpenEditSubject(subject)}
                       className="rounded-lg p-1.5 text-slate-400 hover:text-white hover:bg-background-elevated transition"
-                      title="Editar nome da matéria"
+                      title="Editar cadastro completo da matéria"
                     >
                       <Pencil className="h-4 w-4" />
                     </button>
@@ -763,6 +723,17 @@ export default function CadernosPage() {
           </div>
         </div>
       )}
+
+      {/* Modal de Edição Completa da Matéria */}
+      <EditSubjectModal
+        isOpen={isEditSubjectModalOpen}
+        onClose={() => {
+          setIsEditSubjectModalOpen(false);
+          setSelectedSubjectToEdit(null);
+        }}
+        subject={selectedSubjectToEdit}
+        onSave={(code, data) => updateCatalogSubject(code, data)}
+      />
 
       {/* Modal de Registro Rápido de Questões */}
       <QuestionsModal

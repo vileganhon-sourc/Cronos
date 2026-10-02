@@ -174,6 +174,7 @@ interface StudyContextType {
   ) => void;
   reorderCycleSubjects: (cycleNumber: number, fromIndex: number, toIndex: number) => void;
   createCycle: (name: string, description?: string) => void;
+  resetStudySessions: (resetQuestions?: boolean) => void;
   resetAllDefaults: () => void;
   questionRecords: QuestionRecord[];
   addQuestionRecord: (record: Omit<QuestionRecord, 'id' | 'created_at'>) => void;
@@ -712,11 +713,25 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateCatalogSubject = (code: string, data: Partial<CatalogSubject>) => {
-    const sCode = code.trim().toUpperCase();
+    const oldCode = code.trim().toUpperCase();
+    const newCode = data.code ? data.code.trim().toUpperCase() : oldCode;
 
     setCatalogSubjects((prev) =>
-      prev.map((s) => (s.code.toUpperCase() === sCode ? { ...s, ...data } : s))
+      prev.map((s) => (s.code.toUpperCase() === oldCode ? { ...s, ...data, code: newCode } : s))
     );
+
+    if (newCode !== oldCode) {
+      setCatalogNotebooks((prev) =>
+        prev.map((nb) =>
+          nb.subject_code.toUpperCase() === oldCode ? { ...nb, subject_code: newCode } : nb
+        )
+      );
+      setQuestionRecords((prev) =>
+        prev.map((qr) =>
+          qr.subject_code.toUpperCase() === oldCode ? { ...qr, subject_code: newCode } : qr
+        )
+      );
+    }
 
     const affectedSubjectIds: string[] = [];
 
@@ -725,13 +740,15 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         ...c,
         subjects: c.subjects.map((sub) => {
           const subCode = (sub.code || resolveSubjectCode(sub.name)).toUpperCase();
-          if (subCode === sCode) {
+          if (subCode === oldCode) {
             if (isUUID(sub.id)) affectedSubjectIds.push(sub.id);
             return {
               ...sub,
+              code: newCode,
               name: data.name !== undefined ? data.name : sub.name,
               group: data.group !== undefined ? data.group : sub.group,
               color: data.color !== undefined ? data.color : sub.color,
+              is_revision: data.is_revision !== undefined ? data.is_revision : sub.is_revision,
             };
           }
           return sub;
@@ -1184,6 +1201,15 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     const targetSub = targetCycle?.subjects.find((s) => s.id === subjectId);
     const currentStudied = targetSub?.studied_minutes || 0;
     const newStudied = currentStudied + minutes;
+    const blockMins = targetSub?.block_minutes || 15;
+    const blockIdx = Math.min(
+      (targetSub?.blocks || 4) - 1,
+      Math.floor(currentStudied / blockMins)
+    );
+
+    let updatedAssignments: string[] = [];
+    let subCode = targetSub?.code || (targetSub ? resolveSubjectCode(targetSub.name) : '');
+    let isRevision = Boolean(targetSub?.is_revision);
 
     setCycles((prev) =>
       prev.map((c) => {
@@ -1192,9 +1218,17 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           ...c,
           subjects: c.subjects.map((sub) => {
             if (sub.id !== subjectId) return sub;
+            const currentAssignments = [...(sub.assigned_notebooks || [])];
+            if (notebookCode) {
+              currentAssignments[blockIdx] = notebookCode;
+            }
+            updatedAssignments = currentAssignments;
+            subCode = sub.code || resolveSubjectCode(sub.name);
+            isRevision = Boolean(sub.is_revision);
             return {
               ...sub,
               studied_minutes: (sub.studied_minutes || 0) + minutes,
+              assigned_notebooks: currentAssignments,
             };
           }),
         };
@@ -1203,9 +1237,20 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
     // Persistência em nuvem (Supabase)
     if (userId && isUUID(subjectId)) {
+      const meta = {
+        code: subCode,
+        assigned_notebooks: updatedAssignments,
+        is_revision: isRevision,
+        block_minutes: blockMins,
+        last_studied: notebookCode,
+      };
+
       supabase
         .from('cycle_subjects')
-        .update({ studied_minutes: newStudied })
+        .update({
+          studied_minutes: newStudied,
+          notes: JSON.stringify(meta),
+        })
         .eq('id', subjectId)
         .then(({ error }) => {
           if (error) console.error('Erro ao persistir studied_minutes no Supabase:', error);
@@ -1789,6 +1834,97 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const resetStudySessions = (resetQuestions = false) => {
+    setCycles((prev) =>
+      prev.map((c) => ({
+        ...c,
+        is_completed: false,
+        is_unlocked: c.cycle_number === 1,
+        subjects: c.subjects.map((sub) => ({
+          ...sub,
+          studied_minutes: 0,
+          assigned_notebooks: [],
+          questions_solved: resetQuestions ? 0 : sub.questions_solved,
+          questions_correct: resetQuestions ? 0 : sub.questions_correct,
+        })),
+      }))
+    );
+
+    if (resetQuestions) {
+      setQuestionRecords([]);
+      setCatalogNotebooks((prev) =>
+        prev.map((nb) => ({
+          ...nb,
+          questions_solved: 0,
+          questions_correct: 0,
+          is_completed: false,
+        }))
+      );
+      try {
+        localStorage.removeItem(STORAGE_KEYS.QUESTION_RECORDS);
+      } catch {}
+    }
+
+    setActiveStudyCycleNumber(1);
+
+    if (userId) {
+      (async () => {
+        try {
+          await supabase.from('study_sessions').delete().eq('user_id', userId);
+          if (resetQuestions) {
+            await supabase.from('question_records').delete().eq('user_id', userId);
+          }
+          const { data: userSubs } = await supabase
+            .from('cycle_subjects')
+            .select('id, notes')
+            .eq('user_id', userId);
+
+          if (userSubs && userSubs.length > 0) {
+            for (const sub of userSubs) {
+              if (isUUID(sub.id)) {
+                let meta: any = {};
+                if (sub.notes) {
+                  try {
+                    meta = JSON.parse(sub.notes);
+                  } catch {}
+                }
+                meta.assigned_notebooks = [];
+                const updateData: any = {
+                  studied_minutes: 0,
+                  notes: JSON.stringify(meta),
+                };
+                if (resetQuestions) {
+                  updateData.questions_solved = 0;
+                  updateData.questions_correct = 0;
+                }
+                await supabase.from('cycle_subjects').update(updateData).eq('id', sub.id);
+              }
+            }
+          }
+
+          await supabase
+            .from('study_cycles')
+            .update({ is_completed: false })
+            .eq('user_id', userId);
+
+          await supabase
+            .from('study_cycles')
+            .update({ is_unlocked: false })
+            .eq('user_id', userId)
+            .gt('cycle_number', 1);
+
+          await supabase
+            .from('study_cycles')
+            .update({ is_unlocked: true })
+            .eq('user_id', userId)
+            .eq('cycle_number', 1);
+        } catch (e) {
+          console.error('Erro ao resetar sessões no Supabase:', e);
+        }
+      })();
+    }
+  };
+
   const resetAllDefaults = () => {
     setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
     setCatalogNotebooks(INITIAL_NOTEBOOKS);
@@ -1844,6 +1980,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         updateCycleSubjectTime,
         reorderCycleSubjects,
         createCycle,
+        resetStudySessions,
         resetAllDefaults,
       }}
     >

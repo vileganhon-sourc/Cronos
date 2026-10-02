@@ -112,6 +112,14 @@ export function QuestionsModal({
     return false;
   });
 
+  // Fallback: se nenhum caderno foi filtrado, exibe todos os cadernos da matéria para não bloquear o usuário
+  const displayNotebooks =
+    relevantNotebooks.length > 0
+      ? relevantNotebooks
+      : catalogNotebooks.filter(
+          (nb) => !subjectCode || nb.subject_code.toUpperCase() === subjectCode.toUpperCase()
+        );
+
   if (!isOpen) return null;
 
   const handleSave = (e: React.FormEvent) => {
@@ -195,7 +203,7 @@ export function QuestionsModal({
           </div>
 
           {/* Selecionar Caderno (Opcional) */}
-          {relevantNotebooks.length > 0 && (
+          {displayNotebooks.length > 0 && (
             <div>
               <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                 Caderno de Questões (Opcional)
@@ -205,7 +213,7 @@ export function QuestionsModal({
                 onChange={(e) => setNotebookId(e.target.value)}
                 style={{
                   color:
-                    relevantNotebooks.find((nb) => nb.id === notebookId && (nb.is_completed || (nb.questions_count > 0 && (nb.questions_solved || 0) >= nb.questions_count)))
+                    displayNotebooks.find((nb) => nb.id === notebookId && (nb.is_completed || (nb.questions_count > 0 && (nb.questions_solved || 0) >= nb.questions_count)))
                       ? '#34D399'
                       : '#E2E8F0',
                 }}
@@ -214,7 +222,7 @@ export function QuestionsModal({
                 <option value="" className="bg-background-card">
                   Geral da disciplina (sem caderno específico)
                 </option>
-                {relevantNotebooks.map((nb) => {
+                {displayNotebooks.map((nb) => {
                   const caCode =
                     nb.name.match(/\b(CA\d+)\b/i)?.[1] ||
                     `CA${String(nb.display_order).padStart(2, '0')}`;

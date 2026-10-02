@@ -4,7 +4,8 @@ import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Navbar } from '@/components/layout/Navbar';
 import { QuestionsModal } from '@/components/modals/QuestionsModal';
-import { useStudyContext } from '@/context/StudyContext';
+import { EditSubjectModal } from '@/components/modals/EditSubjectModal';
+import { useStudyContext, CatalogSubject } from '@/context/StudyContext';
 import {
   BookOpen,
   Plus,
@@ -18,6 +19,7 @@ import {
   ExternalLink,
   Layers,
   Clock,
+  Pencil,
 } from 'lucide-react';
 
 export default function ConfigurarCiclosPage() {
@@ -35,11 +37,24 @@ export default function ConfigurarCiclosPage() {
     updateCycleSubjectTime,
     reorderCycleSubjects,
     createCycle,
+    updateCatalogSubject,
   } = useStudyContext();
 
   const [activeCycleNumber, setActiveCycleNumber] = useState<number>(1);
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
   const [searchQueries, setSearchQueries] = useState<Record<string, string>>({});
+
+  // Modal de Edição Completa de Matéria
+  const [selectedSubjectToEdit, setSelectedSubjectToEdit] = useState<CatalogSubject | null>(null);
+  const [isEditSubjectModalOpen, setIsEditSubjectModalOpen] = useState(false);
+
+  const handleOpenEditSubject = (subjectCode: string) => {
+    const found = catalogSubjects.find((s) => s.code === subjectCode);
+    if (found) {
+      setSelectedSubjectToEdit(found);
+      setIsEditSubjectModalOpen(true);
+    }
+  };
 
   // Modal de Inclusão de Matéria do Acervo no Ciclo
   const [isAddSubjectModalOpen, setIsAddSubjectModalOpen] = useState(false);
@@ -301,6 +316,14 @@ export default function ConfigurarCiclosPage() {
                             title="Descer matéria na rotação"
                           >
                             <ArrowDown className="h-4 w-4" />
+                          </button>
+
+                          <button
+                            onClick={() => handleOpenEditSubject(subject.code)}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-background-elevated hover:text-white transition"
+                            title="Editar cadastro completo da matéria (cor, código, grupo)"
+                          >
+                            <Pencil className="h-4 w-4" />
                           </button>
 
                           <button
@@ -566,6 +589,17 @@ export default function ConfigurarCiclosPage() {
           </div>
         </div>
       )}
+
+      {/* Modal de Edição Completa da Matéria */}
+      <EditSubjectModal
+        isOpen={isEditSubjectModalOpen}
+        onClose={() => {
+          setIsEditSubjectModalOpen(false);
+          setSelectedSubjectToEdit(null);
+        }}
+        subject={selectedSubjectToEdit}
+        onSave={(code, data) => updateCatalogSubject(code, data)}
+      />
 
       {/* Modal de Registro Rápido de Questões */}
       <QuestionsModal

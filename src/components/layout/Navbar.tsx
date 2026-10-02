@@ -14,8 +14,11 @@ import {
   Shield,
   LogOut,
   User as UserIcon,
+  RotateCcw,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { useStudyContext } from '@/context/StudyContext';
+import { ResetSessionsModal } from '@/components/modals/ResetSessionsModal';
 
 interface NavbarProps {
   soundEnabled: boolean;
@@ -31,6 +34,7 @@ export function Navbar({
   const pathname = usePathname();
   const router = useRouter();
   const supabase = createClient();
+  const { resetStudySessions } = useStudyContext();
 
   const [userData, setUserData] = useState<{
     email?: string;
@@ -38,6 +42,7 @@ export function Navbar({
     role?: 'user' | 'admin';
   } | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
@@ -72,11 +77,11 @@ export function Navbar({
       <header className="sticky top-0 z-40 w-full border-b border-border bg-[#0E0C18]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
           {/* Logo Cronos */}
-          <Link href="/" className="flex items-center gap-2 group shrink-0">
+          <Link href="/" className="flex items-center gap-2.5 group shrink-0">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-primary to-[#A78BFA] shadow-[0_0_15px_rgba(139,92,246,0.35)] transition group-hover:scale-105">
               <Clock className="h-5 w-5 text-white" />
             </div>
-            <span className="text-xl font-bold tracking-tight text-white">Cronos</span>
+            <span className="text-xl font-extrabold tracking-tight text-white">Cronos</span>
           </Link>
 
           {/* Navegação Central para Desktop / Tablet (Escondida no Celular) */}
@@ -84,9 +89,9 @@ export function Navbar({
             {/* 1. Estudo Diário */}
             <Link
               href="/"
-              className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`whitespace-nowrap shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                 pathname === '/'
-                  ? 'bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]'
+                  ? 'bg-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.35)]'
                   : 'text-slate-400 hover:text-white hover:bg-background-elevated'
               }`}
             >
@@ -96,9 +101,9 @@ export function Navbar({
             {/* 2. Registrar Questões */}
             <Link
               href="/questoes"
-              className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`whitespace-nowrap shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                 pathname === '/questoes'
-                  ? 'bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]'
+                  ? 'bg-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.35)]'
                   : 'text-slate-400 hover:text-white hover:bg-background-elevated'
               }`}
             >
@@ -108,9 +113,9 @@ export function Navbar({
             {/* 3. Configurar Ciclos */}
             <Link
               href="/configurar-ciclos"
-              className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`whitespace-nowrap shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                 pathname === '/configurar-ciclos'
-                  ? 'bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]'
+                  ? 'bg-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.35)]'
                   : 'text-slate-400 hover:text-white hover:bg-background-elevated'
               }`}
             >
@@ -120,9 +125,9 @@ export function Navbar({
             {/* 4. Matérias e Cadernos */}
             <Link
               href="/cadernos"
-              className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`whitespace-nowrap shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                 pathname === '/cadernos'
-                  ? 'bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]'
+                  ? 'bg-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.35)]'
                   : 'text-slate-400 hover:text-white hover:bg-background-elevated'
               }`}
             >
@@ -132,9 +137,9 @@ export function Navbar({
             {/* 5. Desempenho */}
             <Link
               href="/desempenho"
-              className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`whitespace-nowrap shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                 pathname === '/desempenho'
-                  ? 'bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]'
+                  ? 'bg-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.35)]'
                   : 'text-slate-400 hover:text-white hover:bg-background-elevated'
               }`}
             >
@@ -188,7 +193,7 @@ export function Navbar({
                     className="fixed inset-0 z-40"
                     onClick={() => setIsMenuOpen(false)}
                   />
-                  <div className="absolute right-0 mt-2 w-56 rounded-2xl border border-border bg-[#141029] p-3 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
+                  <div className="absolute right-0 mt-2 w-60 rounded-2xl border border-border bg-[#141029] p-3 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
                     <div className="border-b border-border/60 pb-2.5 mb-2 px-1">
                       <p className="text-xs font-bold text-white truncate">
                         {userData?.fullName || 'Usuário'}
@@ -230,6 +235,19 @@ export function Navbar({
                       </Link>
                     )}
 
+                    {/* Reset de Sessões de Estudo */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        setIsResetModalOpen(true);
+                      }}
+                      className="w-full mb-1 flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-amber-400 hover:bg-amber-500/10 transition text-left"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      <span>Resetar Sessões de Estudo</span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={handleLogout}
@@ -238,6 +256,12 @@ export function Navbar({
                       <LogOut className="h-4 w-4" />
                       <span>Sair da Conta</span>
                     </button>
+
+                    <div className="mt-2 pt-2 border-t border-border/50 text-center">
+                      <span className="text-[10px] font-mono text-slate-500">
+                        Cronos v1.0.12
+                      </span>
+                    </div>
                   </div>
                 </>
               )}
@@ -251,115 +275,82 @@ export function Navbar({
       {/* ========================================================= */}
       <nav
         aria-label="Navegação Mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border/80 bg-[#0E0C18]/95 backdrop-blur-lg px-1.5 py-1.5 shadow-[0_-4px_25px_rgba(0,0,0,0.6)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border/80 bg-[#0E0C18]/95 backdrop-blur-lg px-2 py-2 shadow-[0_-4px_25px_rgba(0,0,0,0.7)]"
       >
-        <div className="grid grid-cols-5 items-center justify-around">
+        <div className="grid grid-cols-5 items-center justify-around gap-1">
           {/* 1. Estudo Diário */}
           <Link
             href="/"
-            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition active:scale-95 ${
+            className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl min-h-[52px] transition active:scale-95 ${
               pathname === '/'
-                ? 'text-primary-light font-bold'
+                ? 'text-primary-light font-extrabold bg-primary/15 ring-1 ring-primary/40 shadow-[0_0_12px_rgba(139,92,246,0.3)]'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <div
-              className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
-                pathname === '/'
-                  ? 'bg-primary/20 shadow-[0_0_10px_rgba(139,92,246,0.35)]'
-                  : ''
-              }`}
-            >
-              <Clock className="h-4 w-4" />
-            </div>
-            <span className="text-[9px] tracking-tight mt-0.5">Estudo</span>
+            <Clock className={`h-5 w-5 ${pathname === '/' ? 'text-primary-light' : ''}`} />
+            <span className="text-[10px] tracking-tight mt-1 font-bold">Estudo</span>
           </Link>
 
           {/* 2. Registrar Questões */}
           <Link
             href="/questoes"
-            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition active:scale-95 ${
+            className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl min-h-[52px] transition active:scale-95 ${
               pathname === '/questoes'
-                ? 'text-primary-light font-bold'
+                ? 'text-primary-light font-extrabold bg-primary/15 ring-1 ring-primary/40 shadow-[0_0_12px_rgba(139,92,246,0.3)]'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <div
-              className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
-                pathname === '/questoes'
-                  ? 'bg-primary/20 shadow-[0_0_10px_rgba(139,92,246,0.35)]'
-                  : ''
-              }`}
-            >
-              <CheckCircle2 className="h-4 w-4" />
-            </div>
-            <span className="text-[9px] tracking-tight mt-0.5">Questões</span>
+            <CheckCircle2 className={`h-5 w-5 ${pathname === '/questoes' ? 'text-primary-light' : ''}`} />
+            <span className="text-[10px] tracking-tight mt-1 font-bold">Questões</span>
           </Link>
 
           {/* 3. Configurar Ciclos */}
           <Link
             href="/configurar-ciclos"
-            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition active:scale-95 ${
+            className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl min-h-[52px] transition active:scale-95 ${
               pathname === '/configurar-ciclos'
-                ? 'text-primary-light font-bold'
+                ? 'text-primary-light font-extrabold bg-primary/15 ring-1 ring-primary/40 shadow-[0_0_12px_rgba(139,92,246,0.3)]'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <div
-              className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
-                pathname === '/configurar-ciclos'
-                  ? 'bg-primary/20 shadow-[0_0_10px_rgba(139,92,246,0.35)]'
-                  : ''
-              }`}
-            >
-              <RotateCw className="h-4 w-4" />
-            </div>
-            <span className="text-[9px] tracking-tight mt-0.5">Ciclos</span>
+            <RotateCw className={`h-5 w-5 ${pathname === '/configurar-ciclos' ? 'text-primary-light' : ''}`} />
+            <span className="text-[10px] tracking-tight mt-1 font-bold">Ciclos</span>
           </Link>
 
           {/* 4. Matérias e Cadernos */}
           <Link
             href="/cadernos"
-            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition active:scale-95 ${
+            className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl min-h-[52px] transition active:scale-95 ${
               pathname === '/cadernos'
-                ? 'text-primary-light font-bold'
+                ? 'text-primary-light font-extrabold bg-primary/15 ring-1 ring-primary/40 shadow-[0_0_12px_rgba(139,92,246,0.3)]'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <div
-              className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
-                pathname === '/cadernos'
-                  ? 'bg-primary/20 shadow-[0_0_10px_rgba(139,92,246,0.35)]'
-                  : ''
-              }`}
-            >
-              <BookOpen className="h-4 w-4" />
-            </div>
-            <span className="text-[9px] tracking-tight mt-0.5">Cadernos</span>
+            <BookOpen className={`h-5 w-5 ${pathname === '/cadernos' ? 'text-primary-light' : ''}`} />
+            <span className="text-[10px] tracking-tight mt-1 font-bold">Cadernos</span>
           </Link>
 
           {/* 5. Desempenho */}
           <Link
             href="/desempenho"
-            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition active:scale-95 ${
+            className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl min-h-[52px] transition active:scale-95 ${
               pathname === '/desempenho'
-                ? 'text-primary-light font-bold'
+                ? 'text-primary-light font-extrabold bg-primary/15 ring-1 ring-primary/40 shadow-[0_0_12px_rgba(139,92,246,0.3)]'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <div
-              className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
-                pathname === '/desempenho'
-                  ? 'bg-primary/20 shadow-[0_0_10px_rgba(139,92,246,0.35)]'
-                  : ''
-              }`}
-            >
-              <BarChart3 className="h-4 w-4" />
-            </div>
-            <span className="text-[9px] tracking-tight mt-0.5">Desempenho</span>
+            <BarChart3 className={`h-5 w-5 ${pathname === '/desempenho' ? 'text-primary-light' : ''}`} />
+            <span className="text-[10px] tracking-tight mt-1 font-bold">Desempenho</span>
           </Link>
         </div>
       </nav>
+
+      {/* Modal de Reset de Sessões */}
+      <ResetSessionsModal
+        isOpen={isResetModalOpen}
+        onClose={() => setIsResetModalOpen(false)}
+        onConfirmReset={(resetQuestions) => resetStudySessions(resetQuestions)}
+      />
     </>
   );
 }

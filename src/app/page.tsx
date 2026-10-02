@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Navbar } from '@/components/layout/Navbar';
 import { StudyTimer } from '@/components/timer/StudyTimer';
 import { ActiveCycleQueue } from '@/components/cycle/ActiveCycleQueue';
@@ -9,7 +9,7 @@ import { CycleCompletedModal } from '@/components/modals/CycleCompletedModal';
 import { CycleSubject } from '@/types/database';
 import { createClient } from '@/lib/supabase/client';
 import { soundEffects } from '@/lib/audio';
-import { useStudyContext } from '@/context/StudyContext';
+import { useStudyContext, resolveSubjectCode } from '@/context/StudyContext';
 
 export default function Home() {
   const {
@@ -26,6 +26,7 @@ export default function Home() {
     unlockNextCycle,
     assignNotebookToBlock,
     getLastStudiedNotebookForSubject,
+    getNextNotebookForSubject,
   } = useStudyContext();
 
   const [currentPointerId, setCurrentPointerId] = useState<string | null>(null);
@@ -60,18 +61,30 @@ export default function Home() {
     activeCycleSubjects[0] ||
     null;
 
-  // Caderno atualmente selecionado e respectivo código curto (ex: CA01)
-  const currentNotebook = catalogNotebooks.find((n) => n.id === selectedNotebookId);
-  const currentNotebookCode = currentNotebook
-    ? (currentNotebook.name.match(/\b(CA\d+)\b/i)?.[1]?.toUpperCase() ||
-       `CA${String(currentNotebook.display_order).padStart(2, '0')}`)
-    : undefined;
+  // Caderno atualmente selecionado ou o próximo sugerido da matéria
+  const currentNotebook = useMemo(() => {
+    if (!currentSubject) return null;
+    if (selectedNotebookId) {
+      const found = catalogNotebooks.find((n) => n.id === selectedNotebookId);
+      if (found) return found;
+    }
+    const sCode = currentSubject.code || resolveSubjectCode(currentSubject.name, currentSubject.display_order);
+    return getNextNotebookForSubject(sCode, activeStudyCycleNumber);
+  }, [currentSubject, selectedNotebookId, catalogNotebooks, getNextNotebookForSubject, activeStudyCycleNumber]);
+
+  const currentNotebookCode = useMemo(() => {
+    if (!currentNotebook) return undefined;
+    return (
+      currentNotebook.name.match(/\b(CA\d+)\b/i)?.[1]?.toUpperCase() ||
+      `CA${String(currentNotebook.display_order).padStart(2, '0')}`
+    );
+  }, [currentNotebook]);
 
   // Atribuição automática do caderno escolhido ao bloco em sequência da matéria
   useEffect(() => {
-    if (!currentSubject || !selectedNotebookId || !activeStudyCycleNumber) return;
+    if (!currentSubject || !activeStudyCycleNumber) return;
 
-    const nb = catalogNotebooks.find((n) => n.id === selectedNotebookId);
+    const nb = currentNotebook;
     if (!nb) return;
 
     const match = nb.name.match(/\b(CA\d+)\b/i);
@@ -99,9 +112,8 @@ export default function Home() {
     currentSubject?.blocks,
     currentSubject?.allocated_minutes,
     currentSubject?.assigned_notebooks,
-    selectedNotebookId,
+    currentNotebook,
     activeStudyCycleNumber,
-    catalogNotebooks,
     assignNotebookToBlock,
   ]);
 
@@ -139,8 +151,10 @@ export default function Home() {
     const newSubjectStudied = currentSubject.studied_minutes + minutesStudied;
     const isSubjectCompleted = newSubjectStudied >= currentSubject.allocated_minutes;
 
+    const targetCode = currentNotebookCode || (currentNotebook ? `CA${String(currentNotebook.display_order).padStart(2, '0')}` : undefined);
+
     // Atualiza estado no StudyContext e persiste com segurança no Supabase
-    recordStudyTime(activeStudyCycleNumber, currentSubject.id, minutesStudied, currentNotebookCode);
+    recordStudyTime(activeStudyCycleNumber, currentSubject.id, minutesStudied, targetCode);
 
     // Verifica se todas as matérias do ciclo atual atingiram 100% (HU-09 & HU-10)
     const isCycleFullyCompleted = activeCycleSubjects.every((sub) => {
