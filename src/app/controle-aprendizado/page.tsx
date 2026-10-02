@@ -193,7 +193,7 @@ export default function ControleAprendizadoPage() {
                   </span>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Registre os percentuais de acerto das baterias do TEC, gerencie passagens (1ª e 2ª Passagem) e acompanhe a fusão de cadernos em Stand By.
+                  Registre os percentuais de acerto das baterias do TEC, gerencie passagens consecutivas (1ª, 2ª, 3ª... até a maestria) e acompanhe a fusão de cadernos em Stand By.
                 </p>
               </div>
             </div>
@@ -363,7 +363,7 @@ export default function ControleAprendizadoPage() {
 
                     {targetNotebook.current_stage === 'clearing_errors' && (
                       <p className="text-[11px] text-amber-300 font-medium pt-1">
-                        ⚠️ Fase: Zerando erros no TEC até atingir 100%. Ao atingir 100%, o caderno será totalmente reiniciado para a 2ª passagem.
+                        ⚠️ Fase: Zerando erros no TEC até atingir 100%. Ao atingir 100%, o caderno será totalmente reiniciado para a {(targetNotebook.pass_count || 1) + 1}ª passagem.
                       </p>
                     )}
                   </div>
@@ -497,7 +497,7 @@ export default function ControleAprendizadoPage() {
                         Abaixo de 90% (Menor que 90%)
                       </span>
                       <p className="text-[11px] text-slate-300 leading-relaxed">
-                        Deve zerar as questões erradas no TEC até atingir 100% e, depois disso, <strong>zerar todo o caderno e refazê-lo integralmente (2ª Passagem)</strong>.
+                        Deve zerar as questões erradas no TEC até atingir 100% e, depois disso, <strong>zerar todo o caderno e refazê-lo integralmente na próxima passagem (1ª, 2ª, 3ª... até atingir &ge; 90%)</strong>.
                       </p>
                     </div>
 
