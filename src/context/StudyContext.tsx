@@ -184,13 +184,31 @@ interface StudyContextType {
 
 const StudyContext = createContext<StudyContextType | undefined>(undefined);
 
-const STORAGE_KEYS = {
-  SUBJECTS: 'cronos_catalog_subjects_v1',
-  NOTEBOOKS: 'cronos_catalog_notebooks_v1',
-  CYCLES: 'cronos_cycles_v1',
-  ACTIVE_CYCLE_NUM: 'cronos_active_study_cycle_num_v1',
-  SOUND_ENABLED: 'cronos_sound_enabled_v1',
-  QUESTION_RECORDS: 'cronos_question_records_v1',
+export const getStorageKeys = (uid?: string | null) => {
+  const prefix = uid ? `cronos_user_${uid}` : 'cronos_guest';
+  return {
+    SUBJECTS: `${prefix}_catalog_subjects_v1`,
+    NOTEBOOKS: `${prefix}_catalog_notebooks_v1`,
+    CYCLES: `${prefix}_cycles_v1`,
+    ACTIVE_CYCLE_NUM: `${prefix}_active_study_cycle_num_v1`,
+    SOUND_ENABLED: `${prefix}_sound_enabled_v1`,
+    QUESTION_RECORDS: `${prefix}_question_records_v1`,
+  };
+};
+
+export const clearGlobalLegacyStorage = () => {
+  if (typeof window === 'undefined') return;
+  try {
+    const legacyKeys = [
+      'cronos_catalog_subjects_v1',
+      'cronos_catalog_notebooks_v1',
+      'cronos_cycles_v1',
+      'cronos_active_study_cycle_num_v1',
+      'cronos_question_records_v1',
+      'cronos_sound_enabled_v1',
+    ];
+    legacyKeys.forEach((k) => localStorage.removeItem(k));
+  } catch {}
 };
 
 export const resolveSubjectCode = (name?: string, order?: number, existingCode?: string): string => {
@@ -222,17 +240,19 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [cycles, setCycles] = useState<StudyCycleConfig[]>(INITIAL_CYCLES_STATE);
   const [activeStudyCycleNumber, setActiveStudyCycleNumberState] = useState<number>(1);
   const [soundEnabled, setSoundEnabledState] = useState<boolean>(true);
-  const [questionRecords, setQuestionRecords] = useState<QuestionRecord[]>(INITIAL_QUESTION_RECORDS);
+  const [questionRecords, setQuestionRecords] = useState<QuestionRecord[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
 
   const isUUID = useCallback((str?: string | null) => {
     return Boolean(str && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
   }, []);
 
-  // Carrega dados completos do Supabase para o usuário logado
+  // Carrega dados completos do Supabase ESTRITAMENTE para o usuário logado
   const loadUserDataFromSupabase = useCallback(async (uid: string) => {
     try {
-      // 1. Carrega ciclos, disciplinas, sessões e histórico da nuvem
+      const userStorage = getStorageKeys(uid);
+
+      // 1. Carrega ciclos, disciplinas, sessões e histórico da nuvem para este usuário específico
       const [
         { data: dbCycles },
         { data: dbSubjects },
@@ -266,63 +286,99 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           .maybeSingle(),
       ]);
 
-      // Mapa de minutos estudados acumulados por matéria a partir das sessões reais
-      const sessionMinutesMap: Record<string, number> = {};
-      if (dbSessions && dbSessions.length > 0) {
-        dbSessions.forEach((sess) => {
-          const mins = Math.round((sess.duration_seconds || 0) / 60);
-          sessionMinutesMap[sess.subject_id] = (sessionMinutesMap[sess.subject_id] || 0) + mins;
-        });
-      }
+      // Se o usuário ainda não tiver ciclos no Supabase (novo usuário)
+      if (!dbCycles || dbCycles.length === 0) {
+        const pristineCycles: StudyCycleConfig[] = INITIAL_CYCLES_STATE.map((c) => ({
+          ...c,
+          id: `cycle-${Date.now()}-${c.cycle_number}`,
+          subjects: c.subjects.map((s, idx) => ({
+            ...s,
+            id: `cs-${Date.now()}-${c.cycle_number}-${idx}`,
+            studied_minutes: 0,
+            questions_solved: 0,
+            questions_correct: 0,
+            assigned_notebooks: [],
+          })),
+        }));
 
-      // Lê dados locais existentes para restauração e cicatrização de sincronização
-      let localCyclesCache: StudyCycleConfig[] = [];
-      try {
-        const savedCyclesStr = localStorage.getItem(STORAGE_KEYS.CYCLES);
-        if (savedCyclesStr) {
-          const parsed = JSON.parse(savedCyclesStr);
-          if (Array.isArray(parsed)) localCyclesCache = parsed;
-        }
-      } catch {}
+        setCycles(pristineCycles);
+        setQuestionRecords([]);
+        setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
+        setCatalogNotebooks(INITIAL_NOTEBOOKS);
 
-      let localSubjectsCache: CatalogSubject[] = [];
-      try {
-        const savedSubsStr = localStorage.getItem(STORAGE_KEYS.SUBJECTS);
-        if (savedSubsStr) {
-          const parsed = JSON.parse(savedSubsStr);
-          if (Array.isArray(parsed)) localSubjectsCache = parsed;
-        }
-      } catch {}
+        try {
+          localStorage.setItem(userStorage.CYCLES, JSON.stringify(pristineCycles));
+          localStorage.setItem(userStorage.ACTIVE_CYCLE_NUM, '1');
+          localStorage.removeItem(userStorage.QUESTION_RECORDS);
+        } catch {}
 
-      let currentDbSubjects = dbSubjects || [];
+        try {
+          const { data: insertedCycle } = await supabase
+            .from('study_cycles')
+            .insert({
+              user_id: uid,
+              cycle_number: 1,
+              name: 'Ciclo 1: Base Essencial de Cadernos',
+              description: 'Resolução massiva de cadernos estruturantes (Língua Portuguesa, Direito Administrativo, Constitucional, Penal e Raciocínio Lógico).',
+              is_unlocked: true,
+              is_completed: false,
+            })
+            .select('id')
+            .single();
 
-      if (dbCycles && dbCycles.length > 0) {
-        // 1.1 Expurgar inserção autônoma de Direito Administrativo do Ciclo 1 se estiver sem estudo nem questões
-        const dbDA = currentDbSubjects.find((s) => {
-          const c = dbCycles.find((cy) => cy.id === s.cycle_id);
-          return (
-            c?.cycle_number === 1 &&
-            (s.name?.includes('Direito Administrativo') || s.code === 'DA') &&
-            (s.studied_minutes || 0) === 0 &&
-            (s.questions_solved || 0) === 0
-          );
-        });
-        const daHasQuestions = dbQuestions?.some(
-          (q) => q.subject_code === 'DA' || q.subject_name?.includes('Direito Administrativo')
-        );
-        if (dbDA && !daHasQuestions && isUUID(dbDA.id)) {
-          try {
-            await supabase.from('cycle_subjects').delete().eq('id', dbDA.id);
-            currentDbSubjects = currentDbSubjects.filter((s) => s.id !== dbDA.id);
-          } catch (e) {
-            console.warn('Erro ao expurgar DA autônomo do Supabase:', e);
+          if (insertedCycle?.id) {
+            const initialSubjectsToInsert = pristineCycles[0].subjects.map((sub, idx) => ({
+              user_id: uid,
+              cycle_id: insertedCycle.id,
+              name: sub.name,
+              subject_group: sub.group,
+              color: sub.color,
+              allocated_minutes: sub.total_minutes,
+              studied_minutes: 0,
+              display_order: idx + 1,
+              notes: JSON.stringify({ code: sub.code, block_minutes: sub.block_minutes, assigned_notebooks: [] }),
+            }));
+
+            await supabase.from('cycle_subjects').insert(initialSubjectsToInsert);
           }
+        } catch (e) {
+          console.warn('Erro ao auto-provisionar ciclos no Supabase:', e);
+        }
+      } else {
+        // Usuário possui ciclos no banco:
+        const sessionMinutesMap: Record<string, number> = {};
+        if (dbSessions && dbSessions.length > 0) {
+          dbSessions.forEach((sess) => {
+            const mins = Math.round((sess.duration_seconds || 0) / 60);
+            sessionMinutesMap[sess.subject_id] = (sessionMinutesMap[sess.subject_id] || 0) + mins;
+          });
         }
 
+        // Lê dados locais existentes EXCLUSIVOS deste usuário (se houver cache local deste mesmo uid)
+        let localCyclesCache: StudyCycleConfig[] = [];
+        try {
+          const savedCyclesStr = localStorage.getItem(userStorage.CYCLES);
+          if (savedCyclesStr) {
+            const parsed = JSON.parse(savedCyclesStr);
+            if (Array.isArray(parsed)) localCyclesCache = parsed;
+          }
+        } catch {}
+
+        let localSubjectsCache: CatalogSubject[] = [];
+        try {
+          const savedSubsStr = localStorage.getItem(userStorage.SUBJECTS);
+          if (savedSubsStr) {
+            const parsed = JSON.parse(savedSubsStr);
+            if (Array.isArray(parsed)) localSubjectsCache = parsed;
+          }
+        } catch {}
+
+        let currentDbSubjects = dbSubjects || [];
+
+        // Monta os ciclos do usuário
         const assembledCycles: StudyCycleConfig[] = dbCycles.map((c) => {
           const subjectsForCycle = currentDbSubjects.filter((s) => s.cycle_id === c.id);
           const mappedSubjects: CycleSubjectItem[] = subjectsForCycle.map((s) => {
-            // Decodifica metadados em s.notes se houver
             let meta: {
               code?: string;
               assigned_notebooks?: string[];
@@ -345,8 +401,6 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             }
 
             const code = resolveSubjectCode(s.name, s.display_order, s.code || meta.code);
-
-            // Reconciliação de tempos, blocos e dados estudados do cache local
             const dbStudied = s.studied_minutes || 0;
             const sessStudied = sessionMinutesMap[s.id] || 0;
             let localStudied = 0;
@@ -372,52 +426,16 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             const effectiveTotalMins = localTotalMins || s.allocated_minutes;
             const effectiveBlocks = Math.max(1, Math.round(effectiveTotalMins / effectiveBlockMins));
 
-            if (localTotalMins && localTotalMins !== s.allocated_minutes && isUUID(s.id)) {
-              supabase
-                .from('cycle_subjects')
-                .update({
-                  allocated_minutes: effectiveTotalMins,
-                  notes: JSON.stringify({ ...meta, code, block_minutes: effectiveBlockMins }),
-                })
-                .eq('id', s.id)
-                .then();
-            }
-
-            // Se o banco estiver zerado (ex: após reset), não ressurge dados defasados do cache local
             const isDatabaseClean = dbStudied === 0 && sessStudied === 0;
             const finalStudied = isDatabaseClean ? 0 : Math.max(dbStudied, sessStudied, localStudied);
-            if (finalStudied > dbStudied && isUUID(s.id)) {
-              supabase
-                .from('cycle_subjects')
-                .update({ studied_minutes: finalStudied })
-                .eq('id', s.id)
-                .then();
-            }
 
-            // Reconciliação dos cadernos atribuídos aos blocos
             let assignedNotebooks = isDatabaseClean ? [] : (s.assigned_notebooks || meta.assigned_notebooks || []);
             if (!isDatabaseClean && assignedNotebooks.length === 0 && localAssignments.length > 0) {
               assignedNotebooks = localAssignments;
-              const newMeta = { ...meta, code, assigned_notebooks: assignedNotebooks, block_minutes: effectiveBlockMins };
-              if (isUUID(s.id)) {
-                supabase
-                  .from('cycle_subjects')
-                  .update({ notes: JSON.stringify(newMeta) })
-                  .eq('id', s.id)
-                  .then();
-              }
             }
 
-            // Reconciliação do nome da matéria customizado pelo usuário
             const localCatSub = localSubjectsCache.find((cs) => cs.code?.toUpperCase() === code.toUpperCase());
             const finalName = localCatSub?.name || s.name;
-            if (localCatSub?.name && localCatSub.name !== s.name && isUUID(s.id)) {
-              supabase
-                .from('cycle_subjects')
-                .update({ name: finalName })
-                .eq('id', s.id)
-                .then();
-            }
 
             return {
               id: s.id,
@@ -450,7 +468,6 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
         setCycles(assembledCycles);
 
-        // Atualiza catalogSubjects sincronizando com os nomes de disciplinas ativos e status de revisão
         setCatalogSubjects((prev) =>
           prev.map((cs) => {
             const matchInCycles = assembledCycles
@@ -468,21 +485,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      // 2. Carrega histórico de questões
-      if (dbQuestions) {
-        // Se houver resquício dos mock records antigos no banco, remove do Supabase
-        const mockIds = dbQuestions
-          .filter(
-            (q) =>
-              q.notes?.includes('Bateria inicial de questões') ||
-              q.notes?.includes('Princípios fundamentais da CF/88.')
-          )
-          .map((q) => q.id);
-
-        if (mockIds.length > 0) {
-          await supabase.from('question_records').delete().in('id', mockIds);
-        }
-
+      // 2. Carrega histórico de questões exclusivo do usuário logado
+      if (dbQuestions && dbQuestions.length > 0) {
         const cleanDbQuestions = dbQuestions.filter(
           (q) =>
             !q.notes?.includes('Bateria inicial de questões') &&
@@ -490,7 +494,6 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         );
         setQuestionRecords(cleanDbQuestions);
 
-        // Atualiza estatísticas dos cadernos com base no histórico real
         setCatalogNotebooks((prev) =>
           prev.map((nb) => {
             const nbRecords = cleanDbQuestions.filter((q) => q.notebook_id === nb.id);
@@ -505,14 +508,27 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
                 is_completed: isCompleted || Boolean(nb.is_completed),
               };
             }
-            return nb;
+            return {
+              ...nb,
+              questions_solved: 0,
+              questions_correct: 0,
+              is_completed: false,
+            };
           })
         );
       } else {
         setQuestionRecords([]);
+        setCatalogNotebooks((prev) =>
+          prev.map((nb) => ({
+            ...nb,
+            questions_solved: 0,
+            questions_correct: 0,
+            is_completed: false,
+          }))
+        );
       }
 
-      // 3. Carrega configurações do usuário
+      // 3. Configurações do usuário
       if (dbSettings && typeof dbSettings.sound_enabled === 'boolean') {
         setSoundEnabledState(dbSettings.sound_enabled);
       }
@@ -527,6 +543,12 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       if (user) {
         setUserId(user.id);
         loadUserDataFromSupabase(user.id);
+      } else {
+        setUserId(null);
+        setQuestionRecords([]);
+        setCycles(INITIAL_CYCLES_STATE);
+        setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
+        setCatalogNotebooks(INITIAL_NOTEBOOKS);
       }
     });
 
@@ -535,6 +557,14 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       setUserId(uid);
       if (uid) {
         loadUserDataFromSupabase(uid);
+      } else {
+        // Reset completo do estado quando o usuário desloga
+        setQuestionRecords([]);
+        setCycles(INITIAL_CYCLES_STATE);
+        setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
+        setCatalogNotebooks(INITIAL_NOTEBOOKS);
+        setActiveStudyCycleNumberState(1);
+        clearGlobalLegacyStorage();
       }
     });
 
@@ -543,131 +573,54 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     };
   }, [supabase, loadUserDataFromSupabase]);
 
-  // Carrega do localStorage no browser (cache imediato)
+  // Limpa storage legado global na inicialização
   useEffect(() => {
-    try {
-      const savedSubs = localStorage.getItem(STORAGE_KEYS.SUBJECTS);
-      const savedNbs = localStorage.getItem(STORAGE_KEYS.NOTEBOOKS);
-      const savedCycles = localStorage.getItem(STORAGE_KEYS.CYCLES);
-      const savedActiveNum = localStorage.getItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM);
-      const savedSound = localStorage.getItem(STORAGE_KEYS.SOUND_ENABLED);
-      const savedQuestions = localStorage.getItem(STORAGE_KEYS.QUESTION_RECORDS);
-
-      if (savedSubs) {
-        try {
-          const parsed = JSON.parse(savedSubs);
-          if (Array.isArray(parsed)) {
-            const existingCodes = new Set(parsed.map((s: CatalogSubject) => s.code));
-            const missing = INITIAL_CATALOG_SUBJECTS.filter((s) => !existingCodes.has(s.code));
-            setCatalogSubjects([...parsed, ...missing]);
-          } else {
-            setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
-          }
-        } catch {
-          setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
-        }
-      } else {
-        setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
-      }
-
-      if (savedNbs) {
-        try {
-          const parsed = JSON.parse(savedNbs);
-          if (Array.isArray(parsed)) {
-            const existingIds = new Set(parsed.map((nb: NotebookItem) => nb.id));
-            const missing = INITIAL_NOTEBOOKS.filter((nb) => !existingIds.has(nb.id));
-            setCatalogNotebooks([...parsed, ...missing]);
-          } else {
-            setCatalogNotebooks(INITIAL_NOTEBOOKS);
-          }
-        } catch {
-          setCatalogNotebooks(INITIAL_NOTEBOOKS);
-        }
-      } else {
-        setCatalogNotebooks(INITIAL_NOTEBOOKS);
-      }
-
-      if (savedCycles) {
-        try {
-          const parsed = JSON.parse(savedCycles);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setCycles(parsed);
-          } else {
-            setCycles(INITIAL_CYCLES_STATE);
-          }
-        } catch {
-          setCycles(INITIAL_CYCLES_STATE);
-        }
-      } else {
-        setCycles(INITIAL_CYCLES_STATE);
-      }
-
-      if (savedActiveNum) setActiveStudyCycleNumberState(Number(savedActiveNum) || 1);
-      if (savedSound !== null) setSoundEnabledState(savedSound === 'true');
-      if (savedQuestions) {
-        try {
-          const parsed = JSON.parse(savedQuestions);
-          if (Array.isArray(parsed)) {
-            const cleaned = parsed.filter(
-              (q: any) =>
-                q.id !== 'qr-1' &&
-                q.id !== 'qr-2' &&
-                !q.notes?.includes('Bateria inicial') &&
-                !q.notes?.includes('Princípios fundamentais da CF/88.')
-            );
-            setQuestionRecords(cleaned);
-            localStorage.setItem(STORAGE_KEYS.QUESTION_RECORDS, JSON.stringify(cleaned));
-          } else {
-            setQuestionRecords([]);
-          }
-        } catch {
-          setQuestionRecords([]);
-        }
-      } else {
-        setQuestionRecords([]);
-      }
-    } catch (e) {
-      console.warn('Erro ao carregar dados do localStorage:', e);
-    }
+    clearGlobalLegacyStorage();
     setIsHydrated(true);
   }, []);
 
   const toggleSound = useCallback(() => {
     setSoundEnabledState((prev) => {
       const next = !prev;
-      try {
-        localStorage.setItem(STORAGE_KEYS.SOUND_ENABLED, String(next));
-      } catch (e) {
-        console.warn('Erro ao salvar preferência de som:', e);
+      if (userId) {
+        try {
+          const userStorage = getStorageKeys(userId);
+          localStorage.setItem(userStorage.SOUND_ENABLED, String(next));
+        } catch (e) {
+          console.warn('Erro ao salvar preferência de som:', e);
+        }
       }
       if (next) {
-        // Toca confirmação sonora imediata ao ligar
         soundEffects.playTestSound();
       }
       return next;
     });
-  }, []);
+  }, [userId]);
 
-  // Salva no localStorage quando alterado
+  // Salva no localStorage quando alterado, estritamente no namespace do usuário logado
   useEffect(() => {
-    if (!isHydrated) return;
+    if (!isHydrated || !userId) return;
+    const userStorage = getStorageKeys(userId);
     try {
-      localStorage.setItem(STORAGE_KEYS.SUBJECTS, JSON.stringify(catalogSubjects));
-      localStorage.setItem(STORAGE_KEYS.NOTEBOOKS, JSON.stringify(catalogNotebooks));
-      localStorage.setItem(STORAGE_KEYS.CYCLES, JSON.stringify(cycles));
-      localStorage.setItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM, String(activeStudyCycleNumber));
-      localStorage.setItem(STORAGE_KEYS.QUESTION_RECORDS, JSON.stringify(questionRecords));
+      localStorage.setItem(userStorage.SUBJECTS, JSON.stringify(catalogSubjects));
+      localStorage.setItem(userStorage.NOTEBOOKS, JSON.stringify(catalogNotebooks));
+      localStorage.setItem(userStorage.CYCLES, JSON.stringify(cycles));
+      localStorage.setItem(userStorage.ACTIVE_CYCLE_NUM, String(activeStudyCycleNumber));
+      localStorage.setItem(userStorage.QUESTION_RECORDS, JSON.stringify(questionRecords));
     } catch (e) {
       console.warn('Erro ao salvar no localStorage:', e);
     }
-  }, [catalogSubjects, catalogNotebooks, cycles, activeStudyCycleNumber, questionRecords, isHydrated]);
+  }, [catalogSubjects, catalogNotebooks, cycles, activeStudyCycleNumber, questionRecords, isHydrated, userId]);
 
   const setActiveStudyCycleNumber = (num: number) => {
     setActiveStudyCycleNumberState(num);
-    try {
-      localStorage.setItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM, String(num));
-    } catch (e) {
-      console.warn('Erro ao salvar ciclo ativo:', e);
+    if (userId) {
+      try {
+        const userStorage = getStorageKeys(userId);
+        localStorage.setItem(userStorage.ACTIVE_CYCLE_NUM, String(num));
+      } catch (e) {
+        console.warn('Erro ao salvar ciclo ativo:', e);
+      }
     }
   };
 
@@ -1348,10 +1301,13 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
     setQuestionRecords((prev) => {
       const updated = [newRecord, ...prev];
-      try {
-        localStorage.setItem(STORAGE_KEYS.QUESTION_RECORDS, JSON.stringify(updated));
-      } catch (e) {
-        console.warn('Erro ao salvar questionRecords:', e);
+      if (userId) {
+        try {
+          const userStorage = getStorageKeys(userId);
+          localStorage.setItem(userStorage.QUESTION_RECORDS, JSON.stringify(updated));
+        } catch (e) {
+          console.warn('Erro ao salvar questionRecords:', e);
+        }
       }
       return updated;
     });
@@ -1447,10 +1403,13 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       }
 
       const updated = prev.map((r) => (r.id === id ? { ...r, ...data } : r));
-      try {
-        localStorage.setItem(STORAGE_KEYS.QUESTION_RECORDS, JSON.stringify(updated));
-      } catch (e) {
-        console.warn('Erro ao salvar questionRecords:', e);
+      if (userId) {
+        try {
+          const userStorage = getStorageKeys(userId);
+          localStorage.setItem(userStorage.QUESTION_RECORDS, JSON.stringify(updated));
+        } catch (e) {
+          console.warn('Erro ao salvar questionRecords:', e);
+        }
       }
       return updated;
     });
@@ -1498,10 +1457,13 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       );
 
       const updated = prev.filter((r) => r.id !== id);
-      try {
-        localStorage.setItem(STORAGE_KEYS.QUESTION_RECORDS, JSON.stringify(updated));
-      } catch (e) {
-        console.warn('Erro ao salvar questionRecords:', e);
+      if (userId) {
+        try {
+          const userStorage = getStorageKeys(userId);
+          localStorage.setItem(userStorage.QUESTION_RECORDS, JSON.stringify(updated));
+        } catch (e) {
+          console.warn('Erro ao salvar questionRecords:', e);
+        }
       }
       if (userId) {
         if (isUUID(id)) {
@@ -1820,10 +1782,12 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
     setCycles(resetCycles);
 
+    const userStorage = getStorageKeys(userId);
+
     // Salva imediatamente no localStorage para que o celular e outras abas fiquem 100% limpos
     try {
-      localStorage.setItem(STORAGE_KEYS.CYCLES, JSON.stringify(resetCycles));
-      localStorage.setItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM, '1');
+      localStorage.setItem(userStorage.CYCLES, JSON.stringify(resetCycles));
+      localStorage.setItem(userStorage.ACTIVE_CYCLE_NUM, '1');
     } catch {}
 
     if (resetQuestions) {
@@ -1836,12 +1800,12 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           is_completed: false,
         }));
         try {
-          localStorage.setItem(STORAGE_KEYS.NOTEBOOKS, JSON.stringify(resetNbs));
+          localStorage.setItem(userStorage.NOTEBOOKS, JSON.stringify(resetNbs));
         } catch {}
         return resetNbs;
       });
       try {
-        localStorage.removeItem(STORAGE_KEYS.QUESTION_RECORDS);
+        localStorage.removeItem(userStorage.QUESTION_RECORDS);
       } catch {}
     }
 
@@ -1911,13 +1875,14 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     setCatalogNotebooks(INITIAL_NOTEBOOKS);
     setCycles(INITIAL_CYCLES_STATE);
     setActiveStudyCycleNumberState(1);
-    setQuestionRecords(INITIAL_QUESTION_RECORDS);
+    setQuestionRecords([]);
     try {
-      localStorage.removeItem(STORAGE_KEYS.SUBJECTS);
-      localStorage.removeItem(STORAGE_KEYS.NOTEBOOKS);
-      localStorage.removeItem(STORAGE_KEYS.CYCLES);
-      localStorage.removeItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM);
-      localStorage.removeItem(STORAGE_KEYS.QUESTION_RECORDS);
+      const userStorage = getStorageKeys(userId);
+      localStorage.removeItem(userStorage.SUBJECTS);
+      localStorage.removeItem(userStorage.NOTEBOOKS);
+      localStorage.removeItem(userStorage.CYCLES);
+      localStorage.removeItem(userStorage.ACTIVE_CYCLE_NUM);
+      localStorage.removeItem(userStorage.QUESTION_RECORDS);
     } catch (e) {
       console.warn('Erro ao resetar storage:', e);
     }
