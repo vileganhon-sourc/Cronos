@@ -80,3 +80,48 @@ export interface CycleNotebook {
   is_completed?: boolean;
   created_at?: string;
 }
+
+export type StudyMode = 'pos_edital' | 'evolucao';
+
+export type NotebookLearningStatus =
+  | 'novo'
+  | 'em_estudo'
+  | 'refazer_erros'
+  | 'stand_by'
+  | 'agrupado'
+  | 'concluido';
+
+export interface LearningRecord {
+  id: string;
+  user_id?: string;
+  cycle_number?: number;
+  subject_code: string;
+  subject_name: string;
+  notebook_id: string;
+  notebook_name: string;
+  accuracy_percentage: number; // Percentual extraído do TEC Concursos (ex: 85.5)
+  previous_accuracy?: number;
+  feedback_message: string;
+  status_at_time: NotebookLearningStatus;
+  notes?: string;
+  created_at: string;
+}
+
+export interface EvolutionNotification {
+  id: string;
+  type: 'quinzenal_cadernos' | 'mensal_materias' | 'fusao_cadernos' | 'reforco_erros';
+  title: string;
+  message: string;
+  reward_text?: string;
+  created_at: string;
+  read?: boolean;
+}
+
+export interface EvolutionState {
+  study_start_date: string; // Data de início dos estudos
+  unlocked_subjects_count: number; // Inicial 3
+  unlocked_notebooks_per_subject: Record<string, number>; // Inicial 5 por matéria
+  last_biweekly_check?: string;
+  last_monthly_check?: string;
+  notifications: EvolutionNotification[];
+}

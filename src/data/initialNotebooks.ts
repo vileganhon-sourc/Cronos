@@ -8,6 +8,14 @@ export interface NotebookItem {
   questions_solved?: number;
   questions_correct?: number;
   is_completed?: boolean;
+  // Campos do Modo Evolução & Controle de Aprendizado (TEC Concursos)
+  accuracy_percentage?: number;
+  learning_status?: 'novo' | 'em_estudo' | 'refazer_erros' | 'stand_by' | 'agrupado' | 'concluido';
+  group_level?: number; // 0 = Base, 1 = Nível 1, 2 = Nível 2...
+  merged_from_ids?: string[];
+  is_grouped?: boolean;
+  last_feedback?: string;
+  updated_at?: string;
 }
 
 export const INITIAL_NOTEBOOKS: NotebookItem[] = [

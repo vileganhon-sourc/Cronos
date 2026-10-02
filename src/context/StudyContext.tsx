@@ -2,7 +2,14 @@
 
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { INITIAL_NOTEBOOKS, NotebookItem } from '@/data/initialNotebooks';
-import { CycleSubject } from '@/types/database';
+import {
+  CycleSubject,
+  StudyMode,
+  NotebookLearningStatus,
+  LearningRecord,
+  EvolutionState,
+  EvolutionNotification,
+} from '@/types/database';
 import { soundEffects } from '@/lib/audio';
 import { createClient } from '@/lib/supabase/client';
 
@@ -57,6 +64,33 @@ export interface QuestionRecord {
 }
 
 export const INITIAL_QUESTION_RECORDS: QuestionRecord[] = [];
+
+export const INITIAL_EVOLUTION_STATE: EvolutionState = {
+  study_start_date: new Date().toISOString(),
+  unlocked_subjects_count: 3,
+  unlocked_notebooks_per_subject: {
+    LP: 5,
+    DA: 5,
+    DC: 5,
+    DP: 5,
+    RL: 5,
+    DPP: 5,
+    DPM: 5,
+    DPPM: 5,
+    IN: 5,
+  },
+  notifications: [
+    {
+      id: 'notif-welcome',
+      type: 'mensal_materias',
+      title: '🧬 Bem-vindo ao Modo Evolução!',
+      message: 'Você iniciou com 3 matérias e 5 cadernos disponíveis por disciplina. Realize as baterias de questões para desbloquear novas matérias e cadernos a cada 15 e 30 dias!',
+      reward_text: '3 Matérias e 5 Cadernos liberados',
+      created_at: new Date().toISOString(),
+      read: false,
+    },
+  ],
+};
 
 export const INITIAL_CATALOG_SUBJECTS: CatalogSubject[] = [
   { code: 'LP', name: 'Língua Portuguesa (LP)', group: 'Linguagem', color: '#8B5CF6' },
@@ -196,6 +230,27 @@ interface StudyContextType {
   addQuestionRecord: (record: Omit<QuestionRecord, 'id' | 'created_at'>) => void;
   updateQuestionRecord: (id: string, data: Partial<QuestionRecord>) => void;
   deleteQuestionRecord: (id: string) => void;
+  // Modo de Estudo
+  studyMode: StudyMode;
+  setStudyMode: (mode: StudyMode) => void;
+  // Controle de Aprendizado (TEC Concursos)
+  learningRecords: LearningRecord[];
+  recordLearningAccuracy: (
+    subjectCode: string,
+    notebookId: string,
+    accuracyPercentage: number,
+    cycleNumber?: number
+  ) => {
+    feedback: string;
+    status: NotebookLearningStatus;
+    generatedMergedNotebook?: NotebookItem;
+  };
+  deleteLearningRecord: (id: string) => void;
+  // Modo Evolução - Progressão & Notificações
+  evolutionState: EvolutionState;
+  checkEvolutionMilestones: () => void;
+  markNotificationAsRead: (id: string) => void;
+  clearAllNotifications: () => void;
 }
 
 const StudyContext = createContext<StudyContextType | undefined>(undefined);
@@ -209,6 +264,9 @@ export const getStorageKeys = (uid?: string | null) => {
     ACTIVE_CYCLE_NUM: `${prefix}_active_study_cycle_num_v1`,
     SOUND_ENABLED: `${prefix}_sound_enabled_v1`,
     QUESTION_RECORDS: `${prefix}_question_records_v1`,
+    STUDY_MODE: `${prefix}_study_mode_v1`,
+    LEARNING_RECORDS: `${prefix}_learning_records_v1`,
+    EVOLUTION_STATE: `${prefix}_evolution_state_v1`,
   };
 };
 
@@ -257,6 +315,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [activeStudyCycleNumber, setActiveStudyCycleNumberState] = useState<number>(1);
   const [soundEnabled, setSoundEnabledState] = useState<boolean>(true);
   const [questionRecords, setQuestionRecords] = useState<QuestionRecord[]>([]);
+  const [studyMode, setStudyModeState] = useState<StudyMode>('evolucao');
+  const [learningRecords, setLearningRecords] = useState<LearningRecord[]>([]);
+  const [evolutionState, setEvolutionState] = useState<EvolutionState>(INITIAL_EVOLUTION_STATE);
   const [isHydrated, setIsHydrated] = useState(false);
 
   const isUUID = useCallback((str?: string | null) => {
@@ -555,10 +616,38 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      // 3. Configurações do usuário
+      // 3. Configurações do usuário e Modos de Estudo
       if (dbSettings && typeof dbSettings.sound_enabled === 'boolean') {
         setSoundEnabledState(dbSettings.sound_enabled);
       }
+
+      try {
+        const savedMode = localStorage.getItem(userStorage.STUDY_MODE) as StudyMode | null;
+        if (savedMode === 'pos_edital' || savedMode === 'evolucao') {
+          setStudyModeState(savedMode);
+        }
+      } catch {}
+
+      try {
+        const savedLearning = localStorage.getItem(userStorage.LEARNING_RECORDS);
+        if (savedLearning) {
+          const parsed = JSON.parse(savedLearning);
+          if (Array.isArray(parsed)) setLearningRecords(parsed);
+        }
+      } catch {}
+
+      try {
+        const savedEvo = localStorage.getItem(userStorage.EVOLUTION_STATE);
+        if (savedEvo) {
+          const parsed = JSON.parse(savedEvo);
+          if (parsed && typeof parsed === 'object') {
+            setEvolutionState((prev) => ({
+              ...prev,
+              ...parsed,
+            }));
+          }
+        }
+      } catch {}
     } catch (err) {
       console.error('Falha ao carregar dados do Supabase:', err);
     }
@@ -573,9 +662,12 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       } else {
         setUserId(null);
         setQuestionRecords([]);
+        setLearningRecords([]);
         setCycles(INITIAL_CYCLES_STATE);
         setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
         setCatalogNotebooks(INITIAL_NOTEBOOKS);
+        setStudyModeState('evolucao');
+        setEvolutionState(INITIAL_EVOLUTION_STATE);
       }
     });
 
@@ -587,10 +679,13 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       } else {
         // Reset completo do estado quando o usuário desloga
         setQuestionRecords([]);
+        setLearningRecords([]);
         setCycles(INITIAL_CYCLES_STATE);
         setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
         setCatalogNotebooks(INITIAL_NOTEBOOKS);
         setActiveStudyCycleNumberState(1);
+        setStudyModeState('evolucao');
+        setEvolutionState(INITIAL_EVOLUTION_STATE);
         clearGlobalLegacyStorage();
       }
     });
@@ -634,10 +729,24 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(userStorage.CYCLES, JSON.stringify(cycles));
       localStorage.setItem(userStorage.ACTIVE_CYCLE_NUM, String(activeStudyCycleNumber));
       localStorage.setItem(userStorage.QUESTION_RECORDS, JSON.stringify(questionRecords));
+      localStorage.setItem(userStorage.STUDY_MODE, studyMode);
+      localStorage.setItem(userStorage.LEARNING_RECORDS, JSON.stringify(learningRecords));
+      localStorage.setItem(userStorage.EVOLUTION_STATE, JSON.stringify(evolutionState));
     } catch (e) {
       console.warn('Erro ao salvar no localStorage:', e);
     }
-  }, [catalogSubjects, catalogNotebooks, cycles, activeStudyCycleNumber, questionRecords, isHydrated, userId]);
+  }, [
+    catalogSubjects,
+    catalogNotebooks,
+    cycles,
+    activeStudyCycleNumber,
+    questionRecords,
+    studyMode,
+    learningRecords,
+    evolutionState,
+    isHydrated,
+    userId,
+  ]);
 
   const setActiveStudyCycleNumber = (num: number) => {
     setActiveStudyCycleNumberState(num);
@@ -1512,6 +1621,292 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const setStudyMode = (mode: StudyMode) => {
+    setStudyModeState(mode);
+    if (userId) {
+      try {
+        const userStorage = getStorageKeys(userId);
+        localStorage.setItem(userStorage.STUDY_MODE, mode);
+      } catch (e) {
+        console.warn('Erro ao salvar modo de estudo:', e);
+      }
+    }
+  };
+
+  const recordLearningAccuracy = useCallback(
+    (
+      subjectCode: string,
+      notebookId: string,
+      accuracyPercentage: number,
+      cycleNumber = 1
+    ) => {
+      const code = subjectCode.trim().toUpperCase();
+      const accuracy = Math.max(0, Math.min(100, accuracyPercentage));
+      const targetSub = catalogSubjects.find((s) => s.code.toUpperCase() === code);
+      const targetNb = catalogNotebooks.find((nb) => nb.id === notebookId);
+
+      const subName = targetSub?.name || code;
+      const nbName = targetNb?.name || `Caderno ${notebookId}`;
+      const prevAccuracy = targetNb?.accuracy_percentage;
+      const prevGroupLevel = targetNb?.group_level || 0;
+
+      let nextStatus: NotebookLearningStatus = 'em_estudo';
+      let feedback = '';
+
+      if (accuracy < 90) {
+        nextStatus = 'refazer_erros';
+        feedback =
+          'Deve zerar as questões erradas e refazer até que o percentual total do caderno atinja 100% e depois disso, zerar todo o caderno e refazer.';
+      } else if (accuracy < 100) {
+        nextStatus = 'refazer_erros';
+        feedback =
+          'Deve zerar as questões erradas e refazer até que o percentual total do caderno atinja 100% e colocar o caderno em Stand By até que qualquer outro caderno da mesma disciplina esteja em Stand by.';
+      } else {
+        // 100%
+        if (prevAccuracy !== undefined && prevAccuracy < 90) {
+          nextStatus = 'em_estudo';
+          feedback =
+            'Excelente! Você zerou todas as questões erradas (100%). Como o percentual inicial foi abaixo de 90%, agora deve zerar todo o caderno e refazê-lo integralmente.';
+        } else {
+          nextStatus = 'stand_by';
+          feedback =
+            'Parabéns! Caderno 100% dominado. O caderno entrou em STAND BY aguardando outro caderno da mesma disciplina para gerar um Caderno Agrupado.';
+        }
+      }
+
+      let generatedMergedNotebook: NotebookItem | undefined;
+
+      // 1. Atualiza o catálogo de cadernos
+      setCatalogNotebooks((prevNbs) => {
+        let updatedNbs = prevNbs.map((nb) => {
+          if (nb.id === notebookId) {
+            return {
+              ...nb,
+              accuracy_percentage: accuracy,
+              learning_status: nextStatus,
+              last_feedback: feedback,
+              is_completed: accuracy >= 90,
+              updated_at: new Date().toISOString(),
+            };
+          }
+          return nb;
+        });
+
+        // 2. FUSÃO AUTOMÁTICA EM STAND BY:
+        // Se entrou em stand_by, procura outro caderno da mesma matéria no mesmo nível também em stand_by
+        if (nextStatus === 'stand_by') {
+          const matchingPartner = updatedNbs.find(
+            (nb) =>
+              nb.subject_code.toUpperCase() === code &&
+              nb.id !== notebookId &&
+              nb.learning_status === 'stand_by' &&
+              (nb.group_level || 0) === prevGroupLevel
+          );
+
+          if (matchingPartner) {
+            const nextLevel = prevGroupLevel + 1;
+            const cleanNameA =
+              targetNb?.name?.split(' - ').slice(1).join(' - ') || targetNb?.name || 'A';
+            const cleanNameB =
+              matchingPartner.name?.split(' - ').slice(1).join(' - ') || matchingPartner.name || 'B';
+
+            const newGrpId = `nb-grp-${Date.now()}`;
+            const newGroupedNb: NotebookItem = {
+              id: newGrpId,
+              subject_code: code,
+              name: `${code} - Caderno Agrupado Nível ${nextLevel} (${cleanNameA} + ${cleanNameB})`,
+              topics: `Agrupamento de Maestria Nível ${nextLevel} [${targetNb?.topics || ''} + ${matchingPartner.topics || ''}]`,
+              questions_count: (targetNb?.questions_count || 100) + (matchingPartner.questions_count || 100),
+              display_order: updatedNbs.length + 1,
+              learning_status: 'em_estudo',
+              group_level: nextLevel,
+              is_grouped: true,
+              merged_from_ids: [notebookId, matchingPartner.id],
+              updated_at: new Date().toISOString(),
+            };
+
+            generatedMergedNotebook = newGroupedNb;
+
+            // Marca os dois originais como 'agrupado'
+            updatedNbs = updatedNbs.map((nb) => {
+              if (nb.id === notebookId || nb.id === matchingPartner.id) {
+                return {
+                  ...nb,
+                  learning_status: 'agrupado',
+                  last_feedback: `Integrado ao Caderno Agrupado Nível ${nextLevel}`,
+                };
+              }
+              return nb;
+            });
+
+            // Adiciona o novo caderno agrupado
+            updatedNbs.push(newGroupedNb);
+
+            // Emite notificação de conquista de fusão
+            setEvolutionState((prevEvo) => ({
+              ...prevEvo,
+              notifications: [
+                {
+                  id: `notif-merge-${Date.now()}`,
+                  type: 'fusao_cadernos',
+                  title: `🧬 Novo Caderno Agrupado Nível ${nextLevel}!`,
+                  message: `Os cadernos "${targetNb?.name}" e "${matchingPartner.name}" foram combinados no Caderno Agrupado Nível ${nextLevel} de ${subName}.`,
+                  reward_text: `Caderno Agrupado Nível ${nextLevel} desbloqueado`,
+                  created_at: new Date().toISOString(),
+                  read: false,
+                },
+                ...prevEvo.notifications,
+              ],
+            }));
+          }
+        }
+
+        return updatedNbs;
+      });
+
+      // 3. Registra histórico de aprendizado
+      const newRecord: LearningRecord = {
+        id: `lr-${Date.now()}`,
+        user_id: userId || undefined,
+        cycle_number: cycleNumber,
+        subject_code: code,
+        subject_name: subName,
+        notebook_id: notebookId,
+        notebook_name: nbName,
+        accuracy_percentage: accuracy,
+        previous_accuracy: prevAccuracy,
+        feedback_message: feedback,
+        status_at_time: nextStatus,
+        created_at: new Date().toISOString(),
+      };
+
+      setLearningRecords((prev) => [newRecord, ...prev]);
+
+      return {
+        feedback,
+        status: nextStatus,
+        generatedMergedNotebook,
+      };
+    },
+    [catalogSubjects, catalogNotebooks, userId]
+  );
+
+  const deleteLearningRecord = (id: string) => {
+    setLearningRecords((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  const markNotificationAsRead = (id: string) => {
+    setEvolutionState((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
+    }));
+  };
+
+  const clearAllNotifications = () => {
+    setEvolutionState((prev) => ({
+      ...prev,
+      notifications: [],
+    }));
+  };
+
+  const checkEvolutionMilestones = useCallback(() => {
+    setEvolutionState((prev) => {
+      const startDate = new Date(prev.study_start_date || new Date().toISOString());
+      const now = new Date();
+      const diffMs = now.getTime() - startDate.getTime();
+      const daysElapsed = Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+
+      const newNotifications: EvolutionNotification[] = [...prev.notifications];
+      let newUnlockedSubs = prev.unlocked_subjects_count || 3;
+      const newUnlockedNbs = { ...prev.unlocked_notebooks_per_subject };
+
+      // 1. AVALIAÇÃO QUINZENAL (A cada 15 dias):
+      const isBiweeklyDue =
+        daysElapsed >= 15 &&
+        (!prev.last_biweekly_check ||
+          now.getTime() - new Date(prev.last_biweekly_check).getTime() >= 14 * 24 * 3600 * 1000);
+
+      if (isBiweeklyDue) {
+        catalogSubjects.forEach((sub) => {
+          const subRecords = learningRecords.filter((r) => r.subject_code === sub.code);
+          if (subRecords.length > 0) {
+            const avgAcc =
+              subRecords.reduce((sum, r) => sum + r.accuracy_percentage, 0) / subRecords.length;
+            const currentNbCap = newUnlockedNbs[sub.code] || 5;
+
+            if (avgAcc > 90) {
+              newUnlockedNbs[sub.code] = currentNbCap + 10;
+              newNotifications.unshift({
+                id: `notif-biweekly-10-${sub.code}-${Date.now()}`,
+                type: 'quinzenal_cadernos',
+                title: `🏆 Avaliação Quinzenal: +10 Cadernos em ${sub.name}!`,
+                message: `Desempenho excelente (${avgAcc.toFixed(1)}% no TEC). Você desbloqueou +10 cadernos nesta matéria!`,
+                reward_text: `Capacidade de ${sub.code}: ${newUnlockedNbs[sub.code]} cadernos`,
+                created_at: new Date().toISOString(),
+                read: false,
+              });
+            } else if (avgAcc >= 80) {
+              newUnlockedNbs[sub.code] = currentNbCap + 5;
+              newNotifications.unshift({
+                id: `notif-biweekly-5-${sub.code}-${Date.now()}`,
+                type: 'quinzenal_cadernos',
+                title: `🎯 Avaliação Quinzenal: +5 Cadernos em ${sub.name}!`,
+                message: `Desempenho sólido (${avgAcc.toFixed(1)}% no TEC). Você desbloqueou +5 cadernos nesta matéria!`,
+                reward_text: `Capacidade de ${sub.code}: ${newUnlockedNbs[sub.code]} cadernos`,
+                created_at: new Date().toISOString(),
+                read: false,
+              });
+            }
+          }
+        });
+      }
+
+      // 2. AVALIAÇÃO MENSAL (A cada 30 dias):
+      const isMonthlyDue =
+        daysElapsed >= 30 &&
+        (!prev.last_monthly_check ||
+          now.getTime() - new Date(prev.last_monthly_check).getTime() >= 29 * 24 * 3600 * 1000);
+
+      if (isMonthlyDue && learningRecords.length > 0) {
+        const globalAvg =
+          learningRecords.reduce((sum, r) => sum + r.accuracy_percentage, 0) / learningRecords.length;
+
+        if (globalAvg > 90) {
+          newUnlockedSubs = Math.min(catalogSubjects.length, newUnlockedSubs + 2);
+          newNotifications.unshift({
+            id: `notif-monthly-2-${Date.now()}`,
+            type: 'mensal_materias',
+            title: `🌟 Avaliação Mensal: +2 Matérias Desbloqueadas!`,
+            message: `Desempenho Global de alta performance (${globalAvg.toFixed(1)}%). Seu ciclo agora permite até ${newUnlockedSubs} matérias!`,
+            reward_text: `Capacidade Global: ${newUnlockedSubs} matérias`,
+            created_at: new Date().toISOString(),
+            read: false,
+          });
+        } else if (globalAvg >= 80) {
+          newUnlockedSubs = Math.min(catalogSubjects.length, newUnlockedSubs + 1);
+          newNotifications.unshift({
+            id: `notif-monthly-1-${Date.now()}`,
+            type: 'mensal_materias',
+            title: `🚀 Avaliação Mensal: +1 Matéria Desbloqueada!`,
+            message: `Desempenho Global consistente (${globalAvg.toFixed(1)}%). Seu ciclo agora permite até ${newUnlockedSubs} matérias!`,
+            reward_text: `Capacidade Global: ${newUnlockedSubs} matérias`,
+            created_at: new Date().toISOString(),
+            read: false,
+          });
+        }
+      }
+
+      return {
+        ...prev,
+        unlocked_subjects_count: newUnlockedSubs,
+        unlocked_notebooks_per_subject: newUnlockedNbs,
+        last_biweekly_check: isBiweeklyDue ? now.toISOString() : prev.last_biweekly_check,
+        last_monthly_check: isMonthlyDue ? now.toISOString() : prev.last_monthly_check,
+        notifications: newNotifications,
+      };
+    });
+  }, [catalogSubjects, learningRecords]);
+
   const getSubjectRetention = useCallback(
     (subjectCode: string) => {
       const sCode = subjectCode.toUpperCase();
@@ -2066,6 +2461,18 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         createCycle,
         resetStudySessions,
         resetAllDefaults,
+        // Modo de Estudo
+        studyMode,
+        setStudyMode,
+        // Controle de Aprendizado
+        learningRecords,
+        recordLearningAccuracy,
+        deleteLearningRecord,
+        // Modo Evolução
+        evolutionState,
+        checkEvolutionMilestones,
+        markNotificationAsRead,
+        clearAllNotifications,
       }}
     >
       {children}

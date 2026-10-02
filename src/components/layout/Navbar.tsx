@@ -103,16 +103,16 @@ export function Navbar({
               Estudo Diário
             </Link>
 
-            {/* 2. Registrar Questões */}
+            {/* 2. Controle de Aprendizado */}
             <Link
-              href="/questoes"
+              href="/controle-aprendizado"
               className={`whitespace-nowrap shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                pathname === '/questoes'
+                pathname === '/controle-aprendizado' || pathname === '/questoes'
                   ? 'bg-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.35)]'
                   : 'text-slate-400 hover:text-white hover:bg-background-elevated'
               }`}
             >
-              Registrar Questões
+              Controle de Aprendizado
             </Link>
 
             {/* 3. Configurar Ciclos */}
@@ -264,7 +264,7 @@ export function Navbar({
 
                     <div className="mt-2 pt-2 border-t border-border/50 text-center space-y-0.5">
                       <p className="text-[10px] font-mono text-slate-400">
-                        © 2026 Cronos <span className="text-primary-light">v1.0.12</span>
+                        © 2026 Cronos <span className="text-primary-light">v1.1.0</span>
                       </p>
                       <p className="text-[9px] text-slate-500">
                         Desenvolvido por <span className="text-slate-300">Daniel Espíndola</span>
@@ -299,17 +299,17 @@ export function Navbar({
             <span className="text-[10px] tracking-tight mt-1 font-bold">Estudo</span>
           </Link>
 
-          {/* 2. Registrar Questões */}
+          {/* 2. Controle de Aprendizado */}
           <Link
-            href="/questoes"
+            href="/controle-aprendizado"
             className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl min-h-[52px] transition active:scale-95 ${
-              pathname === '/questoes'
+              pathname === '/controle-aprendizado' || pathname === '/questoes'
                 ? 'text-primary-light font-extrabold bg-primary/15 ring-1 ring-primary/40 shadow-[0_0_12px_rgba(139,92,246,0.3)]'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <CheckCircle2 className={`h-5 w-5 ${pathname === '/questoes' ? 'text-primary-light' : ''}`} />
-            <span className="text-[10px] tracking-tight mt-1 font-bold">Questões</span>
+            <CheckCircle2 className={`h-5 w-5 ${pathname === '/controle-aprendizado' || pathname === '/questoes' ? 'text-primary-light' : ''}`} />
+            <span className="text-[10px] tracking-tight mt-1 font-bold">Aprendizado</span>
           </Link>
 
           {/* 3. Configurar Ciclos */}
