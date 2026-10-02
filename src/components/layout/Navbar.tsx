@@ -257,10 +257,13 @@ export function Navbar({
                       <span>Sair da Conta</span>
                     </button>
 
-                    <div className="mt-2 pt-2 border-t border-border/50 text-center">
-                      <span className="text-[10px] font-mono text-slate-500">
-                        Cronos v1.0.12
-                      </span>
+                    <div className="mt-2 pt-2 border-t border-border/50 text-center space-y-0.5">
+                      <p className="text-[10px] font-mono text-slate-400">
+                        © 2026 Cronos <span className="text-primary-light">v1.0.12</span>
+                      </p>
+                      <p className="text-[9px] text-slate-500">
+                        Desenvolvido por <span className="text-slate-300">Daniel Espíndola</span>
+                      </p>
                     </div>
                   </div>
                 </>

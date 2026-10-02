@@ -6,6 +6,7 @@ import { StudyTimer } from '@/components/timer/StudyTimer';
 import { ActiveCycleQueue } from '@/components/cycle/ActiveCycleQueue';
 import { QuestionsModal } from '@/components/modals/QuestionsModal';
 import { CycleCompletedModal } from '@/components/modals/CycleCompletedModal';
+import { Footer } from '@/components/layout/Footer';
 import { CycleSubject } from '@/types/database';
 import { createClient } from '@/lib/supabase/client';
 import { soundEffects } from '@/lib/audio';
@@ -298,6 +299,9 @@ export default function Home() {
         }
         onAdvanceToNextCycle={handleAdvanceToNextCycle}
       />
+
+      {/* Rodapé da Aplicação com Copyright */}
+      <Footer />
     </main>
   );
 }

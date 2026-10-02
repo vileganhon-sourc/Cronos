@@ -383,7 +383,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
                 .then();
             }
 
-            const finalStudied = Math.max(dbStudied, sessStudied, localStudied);
+            // Se o banco estiver zerado (ex: após reset), não ressurge dados defasados do cache local
+            const isDatabaseClean = dbStudied === 0 && sessStudied === 0;
+            const finalStudied = isDatabaseClean ? 0 : Math.max(dbStudied, sessStudied, localStudied);
             if (finalStudied > dbStudied && isUUID(s.id)) {
               supabase
                 .from('cycle_subjects')
@@ -393,8 +395,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             }
 
             // Reconciliação dos cadernos atribuídos aos blocos
-            let assignedNotebooks = s.assigned_notebooks || meta.assigned_notebooks || [];
-            if (assignedNotebooks.length === 0 && localAssignments.length > 0) {
+            let assignedNotebooks = isDatabaseClean ? [] : (s.assigned_notebooks || meta.assigned_notebooks || []);
+            if (!isDatabaseClean && assignedNotebooks.length === 0 && localAssignments.length > 0) {
               assignedNotebooks = localAssignments;
               const newMeta = { ...meta, code, assigned_notebooks: assignedNotebooks, block_minutes: effectiveBlockMins };
               if (isUUID(s.id)) {
@@ -1633,6 +1635,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
   /**
    * Obtém o último caderno estudado de uma disciplina no ciclo atual ou em ciclos anteriores
+   * (Retorna apenas cadernos de blocos efetivamente CONCLUÍDOS)
    */
   const getLastStudiedNotebookForSubject = (
     subjectCode: string,
@@ -1651,14 +1654,10 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         if (sub && sub.assigned_notebooks && sub.assigned_notebooks.length > 0) {
           const blockMins = sub.block_minutes || 15;
           const completedBlocks = Math.floor((sub.studied_minutes || 0) / blockMins);
-          // Do bloco atual/concluído para trás
-          const startIdx = Math.min(completedBlocks, sub.assigned_notebooks.length - 1);
-          for (let i = startIdx; i >= 0; i--) {
-            if (sub.assigned_notebooks[i]) return sub.assigned_notebooks[i];
-          }
-          // Qualquer caderno atribuído registrado no ciclo atual
-          for (let i = sub.assigned_notebooks.length - 1; i >= 0; i--) {
-            if (sub.assigned_notebooks[i]) return sub.assigned_notebooks[i];
+          // Apenas considera cadernos de blocos concluídos
+          if (completedBlocks > 0) {
+            const lastIdx = Math.min(completedBlocks - 1, sub.assigned_notebooks.length - 1);
+            if (sub.assigned_notebooks[lastIdx]) return sub.assigned_notebooks[lastIdx];
           }
         }
       }
@@ -1684,35 +1683,6 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         const lastIdx = Math.min(completedBlocks - 1, sub.assigned_notebooks.length - 1);
         const assigned = sub.assigned_notebooks[lastIdx];
         if (assigned) return assigned;
-      }
-
-      // Se tiver cadernos atribuídos registrados
-      if (sub.assigned_notebooks && sub.assigned_notebooks.length > 0) {
-        for (let i = sub.assigned_notebooks.length - 1; i >= 0; i--) {
-          if (sub.assigned_notebooks[i]) return sub.assigned_notebooks[i];
-        }
-      }
-    }
-
-    // 3. Fallback: verifica nos registros de resoluções de questões (mais recente primeiro)
-    const qrMatch = questionRecords.find(
-      (qr) => qr.subject_code?.toUpperCase() === code && (qr.notebook_name || qr.notebook_id)
-    );
-    if (qrMatch?.notebook_name) {
-      const match = qrMatch.notebook_name.match(/\b(CA\d+)\b/i);
-      if (match) return match[1].toUpperCase();
-    }
-
-    // 4. Fallback: verifica no catálogo de cadernos qual foi o último com questões resolvidas ou concluído
-    const subjectNbs = catalogNotebooks
-      .filter((nb) => nb.subject_code.toUpperCase() === code)
-      .sort((a, b) => a.display_order - b.display_order);
-
-    for (let i = subjectNbs.length - 1; i >= 0; i--) {
-      const nb = subjectNbs[i];
-      if ((nb.questions_solved || 0) > 0 || nb.is_completed) {
-        const match = nb.name.match(/\b(CA\d+)\b/i);
-        return match ? match[1].toUpperCase() : `CA${String(nb.display_order).padStart(2, '0')}`;
       }
     }
 
@@ -1835,31 +1805,41 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   };
 
   const resetStudySessions = (resetQuestions = false) => {
-    setCycles((prev) =>
-      prev.map((c) => ({
-        ...c,
-        is_completed: false,
-        is_unlocked: c.cycle_number === 1,
-        subjects: c.subjects.map((sub) => ({
-          ...sub,
-          studied_minutes: 0,
-          assigned_notebooks: [],
-          questions_solved: resetQuestions ? 0 : sub.questions_solved,
-          questions_correct: resetQuestions ? 0 : sub.questions_correct,
-        })),
-      }))
-    );
+    const resetCycles = cycles.map((c) => ({
+      ...c,
+      is_completed: false,
+      is_unlocked: c.cycle_number === 1,
+      subjects: c.subjects.map((sub) => ({
+        ...sub,
+        studied_minutes: 0,
+        assigned_notebooks: [],
+        questions_solved: resetQuestions ? 0 : sub.questions_solved,
+        questions_correct: resetQuestions ? 0 : sub.questions_correct,
+      })),
+    }));
+
+    setCycles(resetCycles);
+
+    // Salva imediatamente no localStorage para que o celular e outras abas fiquem 100% limpos
+    try {
+      localStorage.setItem(STORAGE_KEYS.CYCLES, JSON.stringify(resetCycles));
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_CYCLE_NUM, '1');
+    } catch {}
 
     if (resetQuestions) {
       setQuestionRecords([]);
-      setCatalogNotebooks((prev) =>
-        prev.map((nb) => ({
+      setCatalogNotebooks((prev) => {
+        const resetNbs = prev.map((nb) => ({
           ...nb,
           questions_solved: 0,
           questions_correct: 0,
           is_completed: false,
-        }))
-      );
+        }));
+        try {
+          localStorage.setItem(STORAGE_KEYS.NOTEBOOKS, JSON.stringify(resetNbs));
+        } catch {}
+        return resetNbs;
+      });
       try {
         localStorage.removeItem(STORAGE_KEYS.QUESTION_RECORDS);
       } catch {}
@@ -1891,6 +1871,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
                 meta.assigned_notebooks = [];
                 const updateData: any = {
                   studied_minutes: 0,
+                  assigned_notebooks: [],
                   notes: JSON.stringify(meta),
                 };
                 if (resetQuestions) {

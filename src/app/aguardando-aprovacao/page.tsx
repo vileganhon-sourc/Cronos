@@ -150,6 +150,16 @@ export default function AguardandoAprovacaoPage() {
         <p className="text-center text-[11px] text-slate-500 mt-6">
           Solicite ao administrador a liberação do seu e-mail no painel de usuários.
         </p>
+
+        {/* Rodapé com Copyright */}
+        <div className="mt-8 text-center text-xs text-slate-500 space-y-1">
+          <p>
+            &copy; 2026 <strong className="text-slate-300 font-semibold">Cronos</strong> <span className="font-mono text-primary-light text-[11px]">v1.0.12</span>
+          </p>
+          <p className="text-[11px] text-slate-400">
+            Desenvolvido por <strong className="text-slate-300 font-medium">Daniel Espíndola</strong>.
+          </p>
+        </div>
       </div>
     </div>
   );

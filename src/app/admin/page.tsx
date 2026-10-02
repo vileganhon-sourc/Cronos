@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Navbar } from '@/components/layout/Navbar';
+import { Footer } from '@/components/layout/Footer';
 import { useStudyContext } from '@/context/StudyContext';
 import {
   Shield,
@@ -523,6 +524,9 @@ export default function AdminPage() {
           )}
         </div>
       </main>
+
+      {/* Rodapé com Copyright */}
+      <Footer />
     </div>
   );
 }

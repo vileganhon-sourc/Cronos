@@ -152,7 +152,7 @@ export function ActiveCycleQueue({
       {/* Dica de interação mobile */}
       <div className="mb-3 text-[11px] text-slate-400 flex items-center justify-between">
         <span>Toque na matéria para selecionar no cronômetro</span>
-        <span className="hidden sm:inline-block text-primary-light">Dica: clique nos blocos para trocar o caderno</span>
+        <span className="hidden sm:inline-block text-primary-light">Dica: clique nos blocos concluídos para trocar o caderno</span>
       </div>
 
       {/* Lista de Cards de Matérias */}
@@ -192,21 +192,14 @@ export function ActiveCycleQueue({
 
             const sCode = subject.code || resolveSubjectCode(subject.name, subject.display_order);
 
-            // Determina o último caderno estudado daquela disciplina
-            let lastStudiedCode =
-              completedBlocks > 0
-                ? (subject.assigned_notebooks?.[completedBlocks - 1] ||
-                   subject.assigned_notebooks?.[0] ||
-                   (getLastStudiedNotebookForSubject && sCode ? getLastStudiedNotebookForSubject(sCode, activeCycleNumber) : null))
-                : (subject.assigned_notebooks?.[0] ||
-                   (getLastStudiedNotebookForSubject && sCode ? getLastStudiedNotebookForSubject(sCode, activeCycleNumber) : null) ||
-                   (isPointer && selectedNotebookCode ? selectedNotebookCode : null));
-
-            if (completedBlocks === 0 && getLastStudiedNotebookForSubject && sCode) {
-              const historicalCode = getLastStudiedNotebookForSubject(sCode, activeCycleNumber);
-              if (historicalCode) {
-                lastStudiedCode = historicalCode;
-              }
+            // Determina o último caderno estudado daquela disciplina (apenas se houver blocos concluídos neste ciclo ou anteriores)
+            let lastStudiedCode: string | null = null;
+            if (completedBlocks > 0) {
+              lastStudiedCode =
+                subject.assigned_notebooks?.[completedBlocks - 1] ||
+                (getLastStudiedNotebookForSubject && sCode ? getLastStudiedNotebookForSubject(sCode, activeCycleNumber) : null);
+            } else if (getLastStudiedNotebookForSubject && sCode) {
+              lastStudiedCode = getLastStudiedNotebookForSubject(sCode, activeCycleNumber);
             }
 
             const matchingNb = lastStudiedCode && notebooks
@@ -256,7 +249,7 @@ export function ActiveCycleQueue({
                         <strong className="text-emerald-400 font-bold">{percent}%</strong>
                       </p>
 
-                      {/* Visualizador de Blocos com Cadernos Atribuídos (CLICÁVEIS para Alteração) */}
+                      {/* Visualizador de Blocos com Cadernos Atribuídos (CLICÁVEIS APENAS PARA BLOCOS CONCLUÍDOS) */}
                       <div className="mt-3 flex items-center gap-1.5 flex-wrap">
                         {Array.from({ length: totalBlocks }).map((_, idx) => {
                           const isFilled = idx < completedBlocks;
@@ -269,8 +262,10 @@ export function ActiveCycleQueue({
                             <button
                               key={idx}
                               type="button"
+                              disabled={!isFilled}
                               onClick={(e) => {
                                 e.stopPropagation();
+                                if (!isFilled) return;
                                 setEditingBlock({
                                   subject,
                                   blockIndex: idx,
@@ -278,25 +273,29 @@ export function ActiveCycleQueue({
                                 });
                               }}
                               title={
-                                assignedCode
-                                  ? `Bloco ${idx + 1}: ${assignedCode} (Clique para alterar o caderno)`
-                                  : `Bloco ${idx + 1} (Clique para atribuir caderno)`
-                              }
-                              className={`group/blk relative h-7 sm:h-8 min-w-[42px] px-2 rounded-xl border flex items-center justify-center gap-1 text-xs font-mono font-bold transition-all active:scale-95 cursor-pointer select-none ${
                                 isFilled
-                                  ? 'border-primary bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.35)] hover:brightness-110'
+                                  ? assignedCode
+                                    ? `Bloco ${idx + 1}: ${assignedCode} (Clique para alterar o caderno)`
+                                    : `Bloco ${idx + 1} Concluído (Clique para alterar o caderno)`
                                   : isCurrent
-                                  ? 'border-primary bg-primary/25 text-primary-light ring-2 ring-primary/70 shadow-[0_0_12px_rgba(139,92,246,0.3)]'
-                                  : assignedCode
-                                  ? 'border-border/80 bg-background-card text-slate-200 hover:border-primary/50'
-                                  : 'border-border/60 bg-background/50 text-slate-400 hover:border-border-hover'
+                                  ? `Bloco ${idx + 1} (Em andamento - selecione o caderno no cronômetro)`
+                                  : `Bloco ${idx + 1} (Pendente)`
+                              }
+                              className={`group/blk relative h-7 sm:h-8 min-w-[42px] px-2 rounded-xl border flex items-center justify-center gap-1 text-xs font-mono font-bold transition-all select-none ${
+                                isFilled
+                                  ? 'border-primary bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.35)] hover:brightness-110 cursor-pointer active:scale-95'
+                                  : isCurrent
+                                  ? 'border-primary/60 bg-primary/20 text-primary-light ring-1 ring-primary/40 shadow-[0_0_12px_rgba(139,92,246,0.2)] cursor-default opacity-90'
+                                  : 'border-border/50 bg-background/40 text-slate-500 cursor-not-allowed opacity-50'
                               }`}
                             >
                               {isFilled && <Check className="h-3.5 w-3.5 stroke-[3] shrink-0" />}
                               <span>{assignedCode || `B${idx + 1}`}</span>
-                              <span className="hidden group-hover/blk:inline-block ml-0.5 opacity-70">
-                                <Pencil className="h-2.5 w-2.5" />
-                              </span>
+                              {isFilled && (
+                                <span className="hidden group-hover/blk:inline-block ml-0.5 opacity-80">
+                                  <Pencil className="h-2.5 w-2.5" />
+                                </span>
+                              )}
                             </button>
                           );
                         })}

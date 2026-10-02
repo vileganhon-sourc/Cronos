@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Navbar } from '@/components/layout/Navbar';
+import { Footer } from '@/components/layout/Footer';
 import { QuestionsModal } from '@/components/modals/QuestionsModal';
 import { EditSubjectModal } from '@/components/modals/EditSubjectModal';
 import { useStudyContext, CatalogSubject } from '@/context/StudyContext';
@@ -606,6 +607,9 @@ export default function ConfigurarCiclosPage() {
         isOpen={isQuestionsModalOpen}
         onClose={() => setIsQuestionsModalOpen(false)}
       />
+
+      {/* Rodapé com Copyright */}
+      <Footer />
     </main>
   );
 }

@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Navbar } from '@/components/layout/Navbar';
+import { Footer } from '@/components/layout/Footer';
 import { useStudyContext, QuestionRecord, resolveSubjectCode } from '@/context/StudyContext';
 import { RetentionBadge } from '@/components/ui/RetentionBadge';
 import {
@@ -714,6 +715,9 @@ function QuestoesContent() {
           )}
         </div>
       </div>
+
+      {/* Rodapé com Copyright */}
+      <Footer />
     </main>
   );
 }

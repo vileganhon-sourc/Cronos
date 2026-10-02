@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { Navbar } from '@/components/layout/Navbar';
+import { Footer } from '@/components/layout/Footer';
 import { useStudyContext } from '@/context/StudyContext';
 import {
   Clock,
@@ -923,6 +924,9 @@ export default function DesempenhoPage() {
           </div>
         </div>
       </div>
+
+      {/* Rodapé com Copyright */}
+      <Footer />
     </main>
   );
 }
