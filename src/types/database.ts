@@ -91,6 +91,14 @@ export type NotebookLearningStatus =
   | 'agrupado'
   | 'concluido';
 
+export interface NotebookPassHistoryItem {
+  pass_number: number;
+  accuracy: number;
+  date: string;
+  stage_label: string;
+  feedback?: string;
+}
+
 export interface LearningRecord {
   id: string;
   user_id?: string;
@@ -99,6 +107,7 @@ export interface LearningRecord {
   subject_name: string;
   notebook_id: string;
   notebook_name: string;
+  pass_number: number; // 1 = 1ª Passagem, 2 = 2ª Passagem, etc.
   accuracy_percentage: number; // Percentual extraído do TEC Concursos (ex: 85.5)
   previous_accuracy?: number;
   feedback_message: string;

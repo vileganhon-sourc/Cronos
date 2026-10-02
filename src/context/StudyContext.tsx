@@ -243,6 +243,7 @@ interface StudyContextType {
   ) => {
     feedback: string;
     status: NotebookLearningStatus;
+    passNumber?: number;
     generatedMergedNotebook?: NotebookItem;
   };
   deleteLearningRecord: (id: string) => void;
@@ -1649,32 +1650,62 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const nbName = targetNb?.name || `Caderno ${notebookId}`;
       const prevAccuracy = targetNb?.accuracy_percentage;
       const prevGroupLevel = targetNb?.group_level || 0;
+      const currentPass = targetNb?.pass_count || 1;
+      const prevStage = targetNb?.current_stage || 'initial_run';
+      const prevHistory = targetNb?.pass_history || [];
 
       let nextStatus: NotebookLearningStatus = 'em_estudo';
+      let nextPass = currentPass;
+      let nextStage: 'initial_run' | 'clearing_errors' | 'second_pass_pending' | 'stand_by' | 'agrupado' = 'initial_run';
       let feedback = '';
+      let stageLabel = '';
 
       if (accuracy < 90) {
         nextStatus = 'refazer_erros';
+        nextStage = 'clearing_errors';
+        nextPass = currentPass;
         feedback =
-          'Deve zerar as questões erradas e refazer até que o percentual total do caderno atinja 100% e depois disso, zerar todo o caderno e refazer.';
+          `[${currentPass}ª Passagem] Deve zerar as questões erradas e refazer até que o percentual total do caderno atinja 100% e depois disso, zerar todo o caderno e refazer.`;
+        stageLabel = `${currentPass}ª Passagem: ${accuracy}% (<90%) - Zerar Erros`;
       } else if (accuracy < 100) {
         nextStatus = 'refazer_erros';
+        nextStage = 'clearing_errors';
+        nextPass = currentPass;
         feedback =
-          'Deve zerar as questões erradas e refazer até que o percentual total do caderno atinja 100% e colocar o caderno em Stand By até que qualquer outro caderno da mesma disciplina esteja em Stand by.';
+          `[${currentPass}ª Passagem] Deve zerar as questões erradas e refazer até que o percentual total do caderno atinja 100% e colocar o caderno em Stand By até que qualquer outro caderno da mesma disciplina esteja em Stand by.`;
+        stageLabel = `${currentPass}ª Passagem: ${accuracy}% (≥90%) - Zerar Erros rumo ao Stand By`;
       } else {
         // 100%
         if (prevAccuracy !== undefined && prevAccuracy < 90) {
+          // Zerou os erros de uma passagem que teve <90%: avança a passagem e instrui reiniciar o caderno do zero
+          nextPass = currentPass + 1;
           nextStatus = 'em_estudo';
+          nextStage = 'second_pass_pending';
           feedback =
-            'Excelente! Você zerou todas as questões erradas (100%). Como o percentual inicial foi abaixo de 90%, agora deve zerar todo o caderno e refazê-lo integralmente.';
+            `🎉 Parabéns! Você zerou todas as questões erradas da ${currentPass}ª passagem (100%). Agora zere todo o caderno no TEC Concursos e inicie a ${nextPass}ª passagem completa!`;
+          stageLabel = `${currentPass}ª Passagem: Erros Zerados (100%) ➔ Reinício para ${nextPass}ª Passagem`;
         } else {
+          // Atingiu 100% vindo de >= 90% ou direto: Stand By!
           nextStatus = 'stand_by';
+          nextStage = 'stand_by';
+          nextPass = currentPass;
           feedback =
-            'Parabéns! Caderno 100% dominado. O caderno entrou em STAND BY aguardando outro caderno da mesma disciplina para gerar um Caderno Agrupado.';
+            `🏆 Excelente! Caderno 100% dominado na ${currentPass}ª passagem. O caderno entrou em STAND BY aguardando outro caderno da mesma disciplina para gerar um Caderno Agrupado.`;
+          stageLabel = `${currentPass}ª Passagem: 100% Dominado ➔ Stand By`;
         }
       }
 
       let generatedMergedNotebook: NotebookItem | undefined;
+
+      const newHistoryItem = {
+        pass_number: currentPass,
+        accuracy,
+        date: new Date().toISOString(),
+        stage_label: stageLabel,
+        feedback,
+      };
+
+      const updatedPassHistory = [newHistoryItem, ...prevHistory];
 
       // 1. Atualiza o catálogo de cadernos
       setCatalogNotebooks((prevNbs) => {
@@ -1684,6 +1715,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
               ...nb,
               accuracy_percentage: accuracy,
               learning_status: nextStatus,
+              pass_count: nextPass,
+              current_stage: nextStage,
+              pass_history: updatedPassHistory,
               last_feedback: feedback,
               is_completed: accuracy >= 90,
               updated_at: new Date().toISOString(),
@@ -1719,6 +1753,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
               questions_count: (targetNb?.questions_count || 100) + (matchingPartner.questions_count || 100),
               display_order: updatedNbs.length + 1,
               learning_status: 'em_estudo',
+              pass_count: 1,
+              current_stage: 'initial_run',
               group_level: nextLevel,
               is_grouped: true,
               merged_from_ids: [notebookId, matchingPartner.id],
@@ -1733,6 +1769,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
                 return {
                   ...nb,
                   learning_status: 'agrupado',
+                  current_stage: 'agrupado',
                   last_feedback: `Integrado ao Caderno Agrupado Nível ${nextLevel}`,
                 };
               }
@@ -1773,6 +1810,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         subject_name: subName,
         notebook_id: notebookId,
         notebook_name: nbName,
+        pass_number: currentPass,
         accuracy_percentage: accuracy,
         previous_accuracy: prevAccuracy,
         feedback_message: feedback,
@@ -1785,6 +1823,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       return {
         feedback,
         status: nextStatus,
+        passNumber: nextPass,
         generatedMergedNotebook,
       };
     },

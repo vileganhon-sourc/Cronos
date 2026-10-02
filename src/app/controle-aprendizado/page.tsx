@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { QuestionsModal } from '@/components/modals/QuestionsModal';
-import { useStudyContext, CatalogSubject } from '@/context/StudyContext';
+import { useStudyContext } from '@/context/StudyContext';
 import { NotebookItem } from '@/data/initialNotebooks';
 import {
   GraduationCap,
@@ -15,16 +15,17 @@ import {
   CheckCircle2,
   Clock,
   RotateCcw,
-  Plus,
-  Trash2,
   Search,
-  ExternalLink,
-  ChevronRight,
   TrendingUp,
   Award,
   Bell,
   X,
   Flame,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
+  History,
+  Check,
 } from 'lucide-react';
 
 export default function ControleAprendizadoPage() {
@@ -57,10 +58,12 @@ export default function ControleAprendizadoPage() {
   );
   const [selectedNotebookId, setSelectedNotebookId] = useState<string>('');
   const [accuracyInput, setAccuracyInput] = useState<string>('');
+  const [expandedHistories, setExpandedHistories] = useState<Record<string, boolean>>({});
   const [lastFeedbackResult, setLastFeedbackResult] = useState<{
     feedback: string;
     status: string;
     accuracy: number;
+    passNumber: number;
     mergedNotebook?: NotebookItem;
   } | null>(null);
 
@@ -80,7 +83,6 @@ export default function ControleAprendizadoPage() {
     if (availableSubjectNotebooks.length > 0) {
       const currentExists = availableSubjectNotebooks.some((nb) => nb.id === selectedNotebookId);
       if (!currentExists) {
-        // Prefere um caderno que esteja em 'em_estudo' ou 'refazer_erros'
         const pending = availableSubjectNotebooks.find(
           (nb) => nb.learning_status === 'refazer_erros' || nb.learning_status === 'em_estudo'
         );
@@ -94,6 +96,10 @@ export default function ControleAprendizadoPage() {
   const targetNotebook = useMemo(() => {
     return catalogNotebooks.find((nb) => nb.id === selectedNotebookId);
   }, [catalogNotebooks, selectedNotebookId]);
+
+  const toggleHistory = (nbId: string) => {
+    setExpandedHistories((prev) => ({ ...prev, [nbId]: !prev[nbId] }));
+  };
 
   // Submissão do lançamento de % do TEC
   const handleRegisterAccuracy = (e: React.FormEvent) => {
@@ -113,6 +119,7 @@ export default function ControleAprendizadoPage() {
       feedback: res.feedback,
       status: res.status,
       accuracy: cleanNum,
+      passNumber: res.passNumber || targetNotebook?.pass_count || 1,
       mergedNotebook: res.generatedMergedNotebook,
     });
     setAccuracyInput('');
@@ -186,7 +193,7 @@ export default function ControleAprendizadoPage() {
                   </span>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Registre os percentuais das suas baterias do TEC e acompanhe a retenção por maestria e cadernos agrupados.
+                  Registre os percentuais de acerto das baterias do TEC, gerencie passagens (1ª e 2ª Passagem) e acompanhe a fusão de cadernos em Stand By.
                 </p>
               </div>
             </div>
@@ -314,12 +321,14 @@ export default function ControleAprendizadoPage() {
                   className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-xs sm:text-sm text-white focus:border-primary focus:outline-none cursor-pointer"
                 >
                   {availableSubjectNotebooks.map((nb) => {
+                    const passTag = ` [${nb.pass_count || 1}ª Passagem]`;
                     const levelTag = (nb.group_level || 0) > 0 ? ` [NÍVEL ${nb.group_level}]` : '';
                     const statusTag = nb.learning_status ? ` (${nb.learning_status.toUpperCase()})` : '';
                     const accTag = nb.accuracy_percentage ? ` - ${nb.accuracy_percentage}%` : '';
                     return (
                       <option key={nb.id} value={nb.id} className="bg-[#141029] text-white">
                         {nb.name}
+                        {passTag}
                         {levelTag}
                         {statusTag}
                         {accTag}
@@ -327,6 +336,38 @@ export default function ControleAprendizadoPage() {
                     );
                   })}
                 </select>
+
+                {/* Banner Indicador de Passagem e Fase do Caderno Selecionado */}
+                {targetNotebook && (
+                  <div className="mt-2 rounded-xl border border-border/80 bg-background/60 p-2.5 space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-400">Passagem Atual:</span>
+                      <span
+                        className={`font-bold px-2 py-0.5 rounded-md text-[11px] ${
+                          (targetNotebook.pass_count || 1) > 1
+                            ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-[0_0_8px_rgba(168,85,247,0.3)]'
+                            : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
+                        }`}
+                      >
+                        {(targetNotebook.pass_count || 1) > 1
+                          ? `🔁 ${targetNotebook.pass_count}ª Passagem (Caderno Reiniciado)`
+                          : '1ª Passagem (Bateria Inicial)'}
+                      </span>
+                    </div>
+
+                    {targetNotebook.current_stage === 'second_pass_pending' && (
+                      <p className="text-[11px] text-emerald-300 font-medium pt-1">
+                        ✨ Caderno zerado do zero no TEC! Lance aqui o percentual obtido na {targetNotebook.pass_count || 2}ª passagem completa.
+                      </p>
+                    )}
+
+                    {targetNotebook.current_stage === 'clearing_errors' && (
+                      <p className="text-[11px] text-amber-300 font-medium pt-1">
+                        ⚠️ Fase: Zerando erros no TEC até atingir 100%. Ao atingir 100%, o caderno será totalmente reiniciado para a 2ª passagem.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* 3. Inserir Percentual de Acerto do TEC */}
@@ -414,7 +455,7 @@ export default function ControleAprendizadoPage() {
                           <AlertTriangle className="h-5 w-5 text-amber-400" />
                         )}
                         <span>
-                          Resultado Registrado: {lastFeedbackResult.accuracy}% no TEC
+                          Resultado: {lastFeedbackResult.accuracy}% no TEC ({lastFeedbackResult.passNumber}ª Passagem)
                         </span>
                       </div>
                       <span className="rounded-lg px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider bg-background/80 border border-border">
@@ -449,54 +490,54 @@ export default function ControleAprendizadoPage() {
                     O sistema analisa o percentual do TEC Concursos e aplica a metodologia de maestria:
                   </p>
 
-                  <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 space-y-1">
-                    <p className="font-bold text-amber-300 flex items-center gap-1.5">
-                      <span>⚠️ Se o percentual for MENOR que 90%:</span>
-                    </p>
-                    <p className="text-slate-300 text-[11px] leading-relaxed">
-                      <em>
-                        &quot;Deve zerar as questões erradas e refazer até que o percentual total do caderno atinja 100% e depois disso, zerar todo o caderno e refazer.&quot;
-                      </em>
-                    </p>
-                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-1.5">
+                      <span className="font-bold text-amber-300 flex items-center gap-1.5 text-xs">
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                        Abaixo de 90% (Menor que 90%)
+                      </span>
+                      <p className="text-[11px] text-slate-300 leading-relaxed">
+                        Deve zerar as questões erradas no TEC até atingir 100% e, depois disso, <strong>zerar todo o caderno e refazê-lo integralmente (2ª Passagem)</strong>.
+                      </p>
+                    </div>
 
-                  <div className="rounded-2xl border border-primary/40 bg-primary/10 p-3.5 space-y-1">
-                    <p className="font-bold text-primary-light flex items-center gap-1.5">
-                      <span>🏆 Se o percentual for MAIOR OU IGUAL a 90%:</span>
-                    </p>
-                    <p className="text-slate-300 text-[11px] leading-relaxed">
-                      <em>
-                        &quot;Deve zerar as questões erradas e refazer até que o percentual total do caderno atinja 100% e colocar o caderno em Stand By até que qualquer outro caderno da mesma disciplina esteja em Stand by.&quot;
-                      </em>
-                    </p>
+                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 space-y-1.5">
+                      <span className="font-bold text-emerald-300 flex items-center gap-1.5 text-xs">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Acima de 90% (Maior ou igual a 90%)
+                      </span>
+                      <p className="text-[11px] text-slate-300 leading-relaxed">
+                        Deve zerar as questões erradas até 100% e colocar o caderno em <strong>Stand By</strong>. Dois cadernos em Stand By geram um <strong>Caderno Agrupado Nível 1</strong>.
+                      </p>
+                    </div>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Resumo da Matéria Selecionada */}
+            {/* Informações do Caderno Selecionado */}
             {targetNotebook && (
-              <div className="rounded-2xl border border-border/70 bg-background/50 p-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <span className="text-slate-400">Caderno em foco:</span>{' '}
-                  <strong className="text-white">{targetNotebook.name}</strong>
-                </div>
+              <div className="border-t border-border/60 pt-3 flex items-center justify-between text-xs text-slate-400">
                 <div className="flex items-center gap-2">
+                  <span className="font-mono font-bold text-primary-light">
+                    {targetNotebook.subject_code}
+                  </span>
+                  <span className="text-white font-semibold truncate max-w-[280px]">
+                    {targetNotebook.name}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
                   <span
-                    className={`rounded-lg px-2 py-0.5 font-mono text-[10px] font-bold ${
-                      targetNotebook.learning_status === 'stand_by'
-                        ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
-                        : targetNotebook.learning_status === 'refazer_erros'
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                        : targetNotebook.learning_status === 'agrupado'
+                    className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                      (targetNotebook.pass_count || 1) > 1
                         ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
-                        : 'bg-background-elevated text-slate-300 border border-border'
+                        : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
                     }`}
                   >
-                    Status: {targetNotebook.learning_status || 'Novo'}
+                    {targetNotebook.pass_count || 1}ª Passagem
                   </span>
-                  {targetNotebook.accuracy_percentage !== undefined && (
-                    <span className="rounded-lg bg-primary/20 border border-primary/30 px-2 py-0.5 font-mono font-bold text-primary-light text-[10px]">
+                  {targetNotebook.accuracy_percentage && (
+                    <span className="font-mono font-bold text-white bg-primary/20 px-2 py-0.5 rounded-md">
                       {targetNotebook.accuracy_percentage}% TEC
                     </span>
                   )}
@@ -518,7 +559,7 @@ export default function ControleAprendizadoPage() {
                   Esteira de Cadernos & Agrupamentos de Maestria
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Acompanhe os cadernos em estudo, correção de erros, stand by e cadernos agrupados (Níveis 1, 2, 3...)
+                  Acompanhe os cadernos em estudo (1ª e 2ª Passagem), correção de erros, stand by e cadernos agrupados (Níveis 1, 2, 3...)
                 </p>
               </div>
             </div>
@@ -559,39 +600,93 @@ export default function ControleAprendizadoPage() {
                 <div className="flex items-center justify-between border-b border-border/50 pb-2">
                   <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                     <Clock className="h-3.5 w-3.5 text-slate-400" />
-                    <span>Em Estudo Inicial</span>
+                    <span>Em Estudo / Passagem</span>
                   </span>
                   <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">
                     {emEstudoNotebooks.length}
                   </span>
                 </div>
 
-                <div className="mt-3 space-y-2 max-h-72 overflow-y-auto pr-1">
+                <div className="mt-3 space-y-2 max-h-80 overflow-y-auto pr-1">
                   {emEstudoNotebooks.length === 0 ? (
                     <p className="text-center py-6 text-[11px] text-slate-500">
                       Nenhum caderno nesta fase.
                     </p>
                   ) : (
-                    emEstudoNotebooks.map((nb) => (
-                      <div
-                        key={nb.id}
-                        onClick={() => {
-                          setSelectedSubjectCode(nb.subject_code);
-                          setSelectedNotebookId(nb.id);
-                        }}
-                        className="rounded-xl border border-border/60 bg-background/80 p-2.5 hover:border-primary/60 cursor-pointer transition"
-                      >
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-white truncate max-w-[170px]">
-                            {nb.name}
-                          </span>
-                          <span className="font-mono text-[10px] font-semibold text-primary-light">
-                            {nb.subject_code}
-                          </span>
+                    emEstudoNotebooks.map((nb) => {
+                      const isSecondPass = (nb.pass_count || 1) > 1;
+                      const hasHistory = nb.pass_history && nb.pass_history.length > 0;
+                      const isExpanded = expandedHistories[nb.id];
+
+                      return (
+                        <div
+                          key={nb.id}
+                          className="rounded-xl border border-border/60 bg-background/80 p-2.5 hover:border-primary/60 transition space-y-1.5"
+                        >
+                          <div
+                            onClick={() => {
+                              setSelectedSubjectCode(nb.subject_code);
+                              setSelectedNotebookId(nb.id);
+                            }}
+                            className="cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between text-xs gap-1">
+                              <span className="font-bold text-white truncate max-w-[150px]">
+                                {nb.name}
+                              </span>
+                              <span
+                                className={`font-mono text-[9px] font-bold px-1.5 py-0.2 rounded ${
+                                  isSecondPass
+                                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+                                    : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
+                                }`}
+                              >
+                                {isSecondPass ? `🔁 ${nb.pass_count}ª Pass` : '1ª Pass'}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-slate-400 truncate mt-0.5">{nb.topics}</p>
+                          </div>
+
+                          {/* Histórico Expansível */}
+                          {hasHistory && (
+                            <div className="border-t border-border/40 pt-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleHistory(nb.id);
+                                }}
+                                className="flex items-center justify-between w-full text-[10px] font-semibold text-slate-400 hover:text-slate-200"
+                              >
+                                <span className="flex items-center gap-1">
+                                  <History className="h-3 w-3" />
+                                  Histórico de Passagens ({nb.pass_history!.length})
+                                </span>
+                                {isExpanded ? (
+                                  <ChevronUp className="h-3 w-3" />
+                                ) : (
+                                  <ChevronDown className="h-3 w-3" />
+                                )}
+                              </button>
+
+                              {isExpanded && (
+                                <div className="mt-1.5 space-y-1 pl-1 border-l-2 border-primary/30">
+                                  {nb.pass_history!.map((item, idx) => (
+                                    <div key={idx} className="text-[10px] text-slate-300">
+                                      <div className="flex items-center justify-between">
+                                        <span className="font-bold text-primary-light">
+                                          {item.stage_label}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <p className="text-[10px] text-slate-400 truncate mt-0.5">{nb.topics}</p>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -610,32 +705,85 @@ export default function ControleAprendizadoPage() {
                   </span>
                 </div>
 
-                <div className="mt-3 space-y-2 max-h-72 overflow-y-auto pr-1">
+                <div className="mt-3 space-y-2 max-h-80 overflow-y-auto pr-1">
                   {refazerErrosNotebooks.length === 0 ? (
                     <p className="text-center py-6 text-[11px] text-slate-500">
                       Nenhum caderno com erros pendentes.
                     </p>
                   ) : (
-                    refazerErrosNotebooks.map((nb) => (
-                      <div
-                        key={nb.id}
-                        onClick={() => {
-                          setSelectedSubjectCode(nb.subject_code);
-                          setSelectedNotebookId(nb.id);
-                        }}
-                        className="rounded-xl border border-amber-500/40 bg-background/80 p-2.5 hover:border-amber-400 cursor-pointer transition space-y-1"
-                      >
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-white truncate max-w-[160px]">
-                            {nb.name}
-                          </span>
-                          <span className="font-mono text-[10px] font-bold text-amber-300">
-                            {nb.accuracy_percentage}%
-                          </span>
+                    refazerErrosNotebooks.map((nb) => {
+                      const isSecondPass = (nb.pass_count || 1) > 1;
+                      const hasHistory = nb.pass_history && nb.pass_history.length > 0;
+                      const isExpanded = expandedHistories[nb.id];
+
+                      return (
+                        <div
+                          key={nb.id}
+                          className="rounded-xl border border-amber-500/40 bg-background/80 p-2.5 hover:border-amber-400 transition space-y-1.5"
+                        >
+                          <div
+                            onClick={() => {
+                              setSelectedSubjectCode(nb.subject_code);
+                              setSelectedNotebookId(nb.id);
+                            }}
+                            className="cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between text-xs gap-1">
+                              <span className="font-bold text-white truncate max-w-[140px]">
+                                {nb.name}
+                              </span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="font-mono text-[9px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30 px-1 rounded">
+                                  {nb.pass_count || 1}ª Pass
+                                </span>
+                                <span className="font-mono text-[10px] font-bold text-amber-300">
+                                  {nb.accuracy_percentage}%
+                                </span>
+                              </div>
+                            </div>
+                            <p className="text-[10px] text-slate-300 line-clamp-1 mt-0.5">
+                              {nb.last_feedback}
+                            </p>
+                          </div>
+
+                          {/* Histórico Expansível */}
+                          {hasHistory && (
+                            <div className="border-t border-border/40 pt-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleHistory(nb.id);
+                                }}
+                                className="flex items-center justify-between w-full text-[10px] font-semibold text-slate-400 hover:text-slate-200"
+                              >
+                                <span className="flex items-center gap-1">
+                                  <History className="h-3 w-3" />
+                                  Histórico ({nb.pass_history!.length})
+                                </span>
+                                {isExpanded ? (
+                                  <ChevronUp className="h-3 w-3" />
+                                ) : (
+                                  <ChevronDown className="h-3 w-3" />
+                                )}
+                              </button>
+
+                              {isExpanded && (
+                                <div className="mt-1.5 space-y-1 pl-1 border-l-2 border-amber-500/40">
+                                  {nb.pass_history!.map((item, idx) => (
+                                    <div key={idx} className="text-[10px] text-slate-300">
+                                      <span className="font-bold text-amber-300">
+                                        {item.stage_label}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <p className="text-[10px] text-slate-300 line-clamp-1">{nb.last_feedback}</p>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -654,34 +802,37 @@ export default function ControleAprendizadoPage() {
                   </span>
                 </div>
 
-                <div className="mt-3 space-y-2 max-h-72 overflow-y-auto pr-1">
+                <div className="mt-3 space-y-2 max-h-80 overflow-y-auto pr-1">
                   {standByNotebooks.length === 0 ? (
                     <p className="text-center py-6 text-[11px] text-slate-500">
                       Nenhum caderno aguardando par.
                     </p>
                   ) : (
-                    standByNotebooks.map((nb) => (
-                      <div
-                        key={nb.id}
-                        onClick={() => {
-                          setSelectedSubjectCode(nb.subject_code);
-                          setSelectedNotebookId(nb.id);
-                        }}
-                        className="rounded-xl border border-indigo-500/40 bg-background/80 p-2.5 hover:border-indigo-400 cursor-pointer transition"
-                      >
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-white truncate max-w-[160px]">
-                            {nb.name}
-                          </span>
-                          <span className="font-mono text-[10px] font-bold text-indigo-300">
-                            {nb.subject_code}
-                          </span>
+                    standByNotebooks.map((nb) => {
+                      const isSecondPass = (nb.pass_count || 1) > 1;
+                      return (
+                        <div
+                          key={nb.id}
+                          onClick={() => {
+                            setSelectedSubjectCode(nb.subject_code);
+                            setSelectedNotebookId(nb.id);
+                          }}
+                          className="rounded-xl border border-indigo-500/40 bg-background/80 p-2.5 hover:border-indigo-400 cursor-pointer transition space-y-1"
+                        >
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold text-white truncate max-w-[150px]">
+                              {nb.name}
+                            </span>
+                            <span className="font-mono text-[9px] font-bold bg-indigo-500/20 text-indigo-300 px-1.5 py-0.5 rounded">
+                              {isSecondPass ? `${nb.pass_count}ª Pass` : '1ª Pass'}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-400">
+                            Aguardando 2º caderno em Stand By de {nb.subject_code} para fusão.
+                          </p>
                         </div>
-                        <p className="text-[10px] text-slate-400 mt-1">
-                          Aguardando 2º caderno em Stand By para fusão.
-                        </p>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -700,7 +851,7 @@ export default function ControleAprendizadoPage() {
                   </span>
                 </div>
 
-                <div className="mt-3 space-y-2 max-h-72 overflow-y-auto pr-1">
+                <div className="mt-3 space-y-2 max-h-80 overflow-y-auto pr-1">
                   {groupedNotebooks.length === 0 ? (
                     <p className="text-center py-6 text-[11px] text-slate-500">
                       Nenhum caderno agrupado gerado ainda. Obtenha 100% em 2 cadernos em Stand By!
@@ -759,6 +910,7 @@ export default function ControleAprendizadoPage() {
                     <th className="py-2.5 px-3">Data</th>
                     <th className="py-2.5 px-3">Disciplina</th>
                     <th className="py-2.5 px-3">Caderno</th>
+                    <th className="py-2.5 px-3 text-center">Passagem</th>
                     <th className="py-2.5 px-3 text-center">% no TEC</th>
                     <th className="py-2.5 px-3">Status Resultante</th>
                     <th className="py-2.5 px-3">Diretriz Gerada</th>
@@ -774,6 +926,8 @@ export default function ControleAprendizadoPage() {
                       hour: '2-digit',
                       minute: '2-digit',
                     });
+                    const passNum = r.pass_number || 1;
+
                     return (
                       <tr key={r.id} className="hover:bg-background/40 transition">
                         <td className="py-3 px-3 whitespace-nowrap text-slate-400 text-[11px]">
@@ -782,8 +936,22 @@ export default function ControleAprendizadoPage() {
                         <td className="py-3 px-3 font-bold text-white whitespace-nowrap">
                           {r.subject_code}
                         </td>
-                        <td className="py-3 px-3 font-medium text-slate-200 max-w-[200px] truncate" title={r.notebook_name}>
+                        <td
+                          className="py-3 px-3 font-medium text-slate-200 max-w-[180px] truncate"
+                          title={r.notebook_name}
+                        >
                           {r.notebook_name}
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <span
+                            className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                              passNum > 1
+                                ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+                                : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
+                            }`}
+                          >
+                            {passNum > 1 ? `🔁 ${passNum}ª Pass` : '1ª Pass'}
+                          </span>
                         </td>
                         <td className="py-3 px-3 text-center">
                           <span
@@ -799,7 +967,10 @@ export default function ControleAprendizadoPage() {
                         <td className="py-3 px-3 uppercase text-[10px] font-bold text-slate-300">
                           {r.status_at_time}
                         </td>
-                        <td className="py-3 px-3 text-slate-400 text-[11px] max-w-[260px] truncate" title={r.feedback_message}>
+                        <td
+                          className="py-3 px-3 text-slate-400 text-[11px] max-w-[240px] truncate"
+                          title={r.feedback_message}
+                        >
                           {r.feedback_message}
                         </td>
                         <td className="py-3 px-3 text-right">

@@ -311,8 +311,13 @@ export function ActiveCycleQueue({
                     <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                       {lastStudiedCode ? (
                         <>
-                          <span className="rounded-lg border border-primary/50 bg-primary/25 px-2.5 py-0.5 font-mono text-xs font-bold text-primary-light shadow-[0_0_10px_rgba(139,92,246,0.3)]">
-                            {lastStudiedCode}
+                          <span className="rounded-lg border border-primary/50 bg-primary/25 px-2.5 py-0.5 font-mono text-xs font-bold text-primary-light shadow-[0_0_10px_rgba(139,92,246,0.3)] flex items-center gap-1">
+                            <span>{lastStudiedCode}</span>
+                            {matchingNb?.pass_count && matchingNb.pass_count > 1 && (
+                              <span className="bg-purple-500/30 text-purple-200 text-[9px] px-1 py-0.2 rounded border border-purple-400/40">
+                                🔁 {matchingNb.pass_count}ª Pass
+                              </span>
+                            )}
                           </span>
                           {topic && (
                             <span

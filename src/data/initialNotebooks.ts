@@ -11,6 +11,15 @@ export interface NotebookItem {
   // Campos do Modo Evolução & Controle de Aprendizado (TEC Concursos)
   accuracy_percentage?: number;
   learning_status?: 'novo' | 'em_estudo' | 'refazer_erros' | 'stand_by' | 'agrupado' | 'concluido';
+  pass_count?: number; // 1 = 1ª Passagem, 2 = 2ª Passagem, 3 = 3ª Passagem...
+  current_stage?: 'initial_run' | 'clearing_errors' | 'second_pass_pending' | 'stand_by' | 'agrupado';
+  pass_history?: Array<{
+    pass_number: number;
+    accuracy: number;
+    date: string;
+    stage_label: string;
+    feedback?: string;
+  }>;
   group_level?: number; // 0 = Base, 1 = Nível 1, 2 = Nível 2...
   merged_from_ids?: string[];
   is_grouped?: boolean;
