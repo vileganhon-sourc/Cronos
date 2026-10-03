@@ -751,32 +751,67 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {}
 
+      // 4. Carrega Estado de Evolução Metodológica do Supabase (com fallback seguro para localStorage)
       try {
-        const savedEvo = localStorage.getItem(userStorage.EVOLUTION_STATE);
-        if (savedEvo) {
-          const parsed = JSON.parse(savedEvo);
-          if (parsed && typeof parsed === 'object') {
-            setEvolutionState((prev) => ({
-              ...prev,
-              ...parsed,
-              subject_phases: {
-                ...prev.subject_phases,
-                ...(parsed.subject_phases || {}),
-              },
-            }));
-          }
-        }
-      } catch {}
+        const { data: dbEvo, error: evoError } = await supabase
+          .from('user_evolution_state')
+          .select('*')
+          .eq('user_id', uid)
+          .maybeSingle();
 
-      try {
-        const savedMsgs = localStorage.getItem(userStorage.SUBJECT_CHAT_MESSAGES);
-        if (savedMsgs) {
-          const parsed = JSON.parse(savedMsgs);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setSubjectChatMessages(parsed);
+        if (dbEvo && !evoError) {
+          setEvolutionState({
+            study_start_date: dbEvo.study_start_date || new Date().toISOString(),
+            unlocked_subjects_count: dbEvo.unlocked_subjects_count || 3,
+            unlocked_notebooks_per_subject: (dbEvo.unlocked_notebooks_per_subject as Record<string, number>) || {},
+            subject_phases: (dbEvo.subject_phases as Record<string, SubjectMethodPhase>) || {},
+            last_initial_check: dbEvo.last_initial_check || undefined,
+            last_biweekly_check: dbEvo.last_biweekly_check || undefined,
+            last_monthly_check: dbEvo.last_monthly_check || undefined,
+            notifications: (dbEvo.notifications as EvolutionNotification[]) || [],
+          });
+        } else {
+          const savedEvo = localStorage.getItem(userStorage.EVOLUTION_STATE);
+          if (savedEvo) {
+            const parsed = JSON.parse(savedEvo);
+            if (parsed && typeof parsed === 'object') {
+              setEvolutionState((prev) => ({
+                ...prev,
+                ...parsed,
+                subject_phases: {
+                  ...prev.subject_phases,
+                  ...(parsed.subject_phases || {}),
+                },
+              }));
+            }
           }
         }
-      } catch {}
+      } catch (e) {
+        console.warn('Aviso: fallback local para user_evolution_state:', e);
+      }
+
+      // 5. Carrega Histórico de Mensagens do Chat do Supabase (com fallback seguro para localStorage)
+      try {
+        const { data: dbChat, error: chatError } = await supabase
+          .from('subject_chat_messages')
+          .select('*')
+          .eq('user_id', uid)
+          .order('created_at', { ascending: false });
+
+        if (dbChat && !chatError && dbChat.length > 0) {
+          setSubjectChatMessages(dbChat as SubjectChatMessage[]);
+        } else {
+          const savedMsgs = localStorage.getItem(userStorage.SUBJECT_CHAT_MESSAGES);
+          if (savedMsgs) {
+            const parsed = JSON.parse(savedMsgs);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              setSubjectChatMessages(parsed);
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('Aviso: fallback local para subject_chat_messages:', e);
+      }
 
       // Marca o carregamento como concluído estritamente para este usuário
       loadedUserIdRef.current = uid;
@@ -863,6 +898,29 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
       console.warn('Erro ao salvar no localStorage:', e);
     }
+
+    // Persistência em Nuvem do Estado de Evolução Metodológica no Supabase
+    if (isUUID(userId)) {
+      supabase
+        .from('user_evolution_state')
+        .upsert({
+          user_id: userId,
+          study_start_date: evolutionState.study_start_date,
+          unlocked_subjects_count: evolutionState.unlocked_subjects_count,
+          unlocked_notebooks_per_subject: evolutionState.unlocked_notebooks_per_subject,
+          subject_phases: evolutionState.subject_phases,
+          last_initial_check: evolutionState.last_initial_check || null,
+          last_biweekly_check: evolutionState.last_biweekly_check || null,
+          last_monthly_check: evolutionState.last_monthly_check || null,
+          notifications: evolutionState.notifications,
+          updated_at: new Date().toISOString(),
+        })
+        .then(({ error }) => {
+          if (error) {
+            console.warn('Aviso: sync user_evolution_state no Supabase:', error.message);
+          }
+        });
+    }
   }, [
     catalogSubjects,
     catalogNotebooks,
@@ -875,6 +933,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     subjectChatMessages,
     isHydrated,
     userId,
+    supabase,
+    isUUID,
   ]);
 
   const setActiveStudyCycleNumber = (num: number) => {
@@ -1766,6 +1826,31 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const syncChatMessageToSupabase = useCallback(
+    (msg: SubjectChatMessage) => {
+      if (!userId || !isUUID(userId)) return;
+      supabase
+        .from('subject_chat_messages')
+        .upsert({
+          id: msg.id,
+          user_id: userId,
+          subject_code: msg.subject_code,
+          sender: msg.sender,
+          sender_name: msg.sender_name,
+          message: msg.message,
+          type: msg.type || 'chat_geral',
+          metadata: msg.metadata || {},
+          created_at: msg.created_at,
+        })
+        .then(({ error }) => {
+          if (error) {
+            console.warn('Aviso: sync subject_chat_messages no Supabase:', error.message);
+          }
+        });
+    },
+    [userId, supabase, isUUID]
+  );
+
   const recordLearningAccuracy = useCallback(
     (
       subjectCode: string,
@@ -1999,6 +2084,22 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
                   ...prevEvo.notifications,
                 ],
               }));
+              const discipuloChatMsg: SubjectChatMessage = {
+                id: `msg-discipulo-${Date.now()}`,
+                user_id: userId || undefined,
+                subject_code: code,
+                sender: 'mentor',
+                sender_name: 'Mentor Cronos',
+                message: `Parabéns! Você concluiu a 1ª bateria completa nos 30 cadernos de ${subName} e evoluiu para DISCÍPULO! Agora refinaremos erros e repetiremos cadernos sequencialmente para elevar o aproveitamento rumo ao Stand By (≥90%).`,
+                type: 'mudanca_fase',
+                metadata: {
+                  previous_phase: 'bereano',
+                  new_phase: 'discipulo',
+                },
+                created_at: new Date().toISOString(),
+              };
+              setSubjectChatMessages((prev) => [discipuloChatMsg, ...prev]);
+              syncChatMessageToSupabase(discipuloChatMsg);
             }
           }
         }
@@ -2060,6 +2161,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             created_at: new Date().toISOString(),
           };
           setSubjectChatMessages((prev) => [apologistaMsg, ...prev]);
+          syncChatMessageToSupabase(apologistaMsg);
         } else if (isFirstObreiro) {
           const obreiroMsg: SubjectChatMessage = {
             id: `msg-obreiro-${Date.now()}`,
@@ -2082,6 +2184,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             created_at: new Date().toISOString(),
           };
           setSubjectChatMessages((prev) => [obreiroMsg, ...prev]);
+          syncChatMessageToSupabase(obreiroMsg);
         } else {
           const grpMsg: SubjectChatMessage = {
             id: `msg-grp-${Date.now()}`,
@@ -2102,6 +2205,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             created_at: new Date().toISOString(),
           };
           setSubjectChatMessages((prev) => [grpMsg, ...prev]);
+          syncChatMessageToSupabase(grpMsg);
         }
       } else {
         const curPhase = evolutionState.subject_phases?.[code] || 'bereano';
@@ -2123,6 +2227,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             created_at: new Date().toISOString(),
           };
           setSubjectChatMessages((prev) => [fbMsg, ...prev]);
+          syncChatMessageToSupabase(fbMsg);
         } else if (accuracy < 100) {
           const fbMsg: SubjectChatMessage = {
             id: `msg-fb-${Date.now()}`,
@@ -2141,6 +2246,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             created_at: new Date().toISOString(),
           };
           setSubjectChatMessages((prev) => [fbMsg, ...prev]);
+          syncChatMessageToSupabase(fbMsg);
         } else {
           const fbMsg: SubjectChatMessage = {
             id: `msg-fb-${Date.now()}`,
@@ -2159,6 +2265,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             created_at: new Date().toISOString(),
           };
           setSubjectChatMessages((prev) => [fbMsg, ...prev]);
+          syncChatMessageToSupabase(fbMsg);
         }
       }
 
@@ -2223,7 +2330,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         generatedMergedNotebook,
       };
     },
-    [catalogSubjects, catalogNotebooks, activeCycleSubjects, userId, supabase, evolutionState.subject_phases]
+    [catalogSubjects, catalogNotebooks, activeCycleSubjects, userId, supabase, evolutionState.subject_phases, syncChatMessageToSupabase]
   );
 
   const sendSubjectChatMessage = useCallback(
@@ -2250,6 +2357,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       };
 
       setSubjectChatMessages((prev) => [newMsg, ...prev]);
+      syncChatMessageToSupabase(newMsg);
 
       if (sender === 'aluno') {
         setTimeout(() => {
@@ -2264,10 +2372,11 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             created_at: new Date().toISOString(),
           };
           setSubjectChatMessages((prev) => [mentorReply, ...prev]);
+          syncChatMessageToSupabase(mentorReply);
         }, 600);
       }
     },
-    [userId, catalogSubjects]
+    [userId, catalogSubjects, syncChatMessageToSupabase]
   );
 
   const confirmTecAction = useCallback(
@@ -2312,10 +2421,26 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           created_at: new Date().toISOString(),
         };
 
+        // Sincronização em nuvem da ação no Supabase
+        if (userId && isUUID(userId)) {
+          supabase
+            .from('subject_chat_messages')
+            .update({
+              metadata: {
+                tec_action_completed: true,
+              },
+            })
+            .eq('id', messageId)
+            .then();
+
+          syncChatMessageToSupabase(confirmMsg);
+          syncChatMessageToSupabase(mentorPraise);
+        }
+
         return [mentorPraise, confirmMsg, ...updated];
       });
     },
-    [userId]
+    [userId, supabase, isUUID, syncChatMessageToSupabase]
   );
 
   const getSubjectPhase = useCallback(
@@ -2533,6 +2658,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
       if (chatMessagesToAdd.length > 0) {
         setSubjectChatMessages((prevMsgs) => [...chatMessagesToAdd, ...prevMsgs]);
+        chatMessagesToAdd.forEach((m) => syncChatMessageToSupabase(m));
       }
 
       return {
@@ -2545,7 +2671,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         notifications: newNotifications,
       };
     });
-  }, [catalogSubjects, learningRecords, userId]);
+  }, [catalogSubjects, learningRecords, userId, syncChatMessageToSupabase]);
 
   const getSubjectRetention = useCallback(
     (subjectCode: string) => {
