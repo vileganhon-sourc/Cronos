@@ -116,9 +116,34 @@ export interface LearningRecord {
   created_at: string;
 }
 
+export type SubjectMethodPhase = 'bereano' | 'discipulo' | 'obreiro_aprovado' | 'apologista';
+
+export interface SubjectChatMessage {
+  id: string;
+  user_id?: string;
+  subject_code: string;
+  sender: 'mentor' | 'aluno';
+  sender_name: string;
+  message: string;
+  type?: 'feedback_lancamento' | 'auditoria' | 'mudanca_fase' | 'acao_tec' | 'nota_estudo' | 'chat_geral';
+  metadata?: {
+    notebook_id?: string;
+    notebook_name?: string;
+    accuracy?: number;
+    pass_number?: number;
+    previous_phase?: SubjectMethodPhase;
+    new_phase?: SubjectMethodPhase;
+    tec_action_required?: boolean;
+    tec_action_completed?: boolean;
+    merged_notebooks?: string[];
+    grouped_code?: string;
+  };
+  created_at: string;
+}
+
 export interface EvolutionNotification {
   id: string;
-  type: 'quinzenal_cadernos' | 'mensal_materias' | 'fusao_cadernos' | 'reforco_erros';
+  type: 'inicial_7d' | 'quinzenal_cadernos' | 'mensal_materias' | 'fusao_cadernos' | 'reforco_erros' | 'fase_metodologica';
   title: string;
   message: string;
   reward_text?: string;
@@ -128,9 +153,12 @@ export interface EvolutionNotification {
 
 export interface EvolutionState {
   study_start_date: string; // Data de início dos estudos
-  unlocked_subjects_count: number; // Inicial 3
-  unlocked_notebooks_per_subject: Record<string, number>; // Inicial 5 por matéria
-  last_biweekly_check?: string;
-  last_monthly_check?: string;
+  unlocked_subjects_count: number; // Inicial 3 (expansível até 6 conforme metas)
+  unlocked_notebooks_per_subject: Record<string, number>; // Inicial 5 por matéria (teto 30)
+  subject_phases: Record<string, SubjectMethodPhase>; // Fase metodológica por matéria ('bereano' | 'discipulo' | 'obreiro_aprovado' | 'apologista')
+  last_initial_check?: string; // Marco 7 dias
+  last_biweekly_check?: string; // Marco Quinzenal (15 dias)
+  last_monthly_check?: string; // Marco Mensal (30 dias)
   notifications: EvolutionNotification[];
 }
+

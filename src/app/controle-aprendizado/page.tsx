@@ -7,6 +7,8 @@ import { Footer } from '@/components/layout/Footer';
 import { QuestionsModal } from '@/components/modals/QuestionsModal';
 import { useStudyContext } from '@/context/StudyContext';
 import { NotebookItem } from '@/data/initialNotebooks';
+import { SubjectMentorChat, PHASE_CONFIG } from '@/components/chat/SubjectMentorChat';
+import { SubjectMethodPhase } from '@/types/database';
 import {
   GraduationCap,
   Sparkles,
@@ -32,6 +34,10 @@ import {
   BookOpen,
   Target,
   BarChart3,
+  Lock,
+  Unlock,
+  Shield,
+  MessageSquareText,
 } from 'lucide-react';
 
 export default function ControleAprendizadoPage() {
@@ -53,6 +59,10 @@ export default function ControleAprendizadoPage() {
     markNotificationAsRead,
     clearAllNotifications,
     checkEvolutionMilestones,
+    getSubjectPhase,
+    subjectChatMessages,
+    sendSubjectChatMessage,
+    confirmTecAction,
   } = useStudyContext();
 
   // Executa checagem de marcos temporais
@@ -89,11 +99,63 @@ export default function ControleAprendizadoPage() {
       .sort((a, b) => a.display_order - b.display_order);
   }, [catalogNotebooks, selectedSubjectCode]);
 
+  // Metadados da matéria ativa e sua fase metodológica
+  const activeSubject = useMemo(() => {
+    return (
+      catalogSubjects.find((s) => s.code === selectedSubjectCode) ||
+      catalogSubjects[0] || {
+        code: 'LP',
+        name: 'Língua Portuguesa',
+        color: '#8B5CF6',
+        group: 'Linguagem',
+      }
+    );
+  }, [catalogSubjects, selectedSubjectCode]);
+
+  const activePhase: SubjectMethodPhase = useMemo(() => {
+    return getSubjectPhase(selectedSubjectCode);
+  }, [getSubjectPhase, selectedSubjectCode]);
+
+  const activePhaseConfig = PHASE_CONFIG[activePhase] || PHASE_CONFIG.bereano;
+
+  const activeUnlockedNotebooksCap = useMemo(() => {
+    return evolutionState.unlocked_notebooks_per_subject?.[selectedSubjectCode] || 5;
+  }, [evolutionState.unlocked_notebooks_per_subject, selectedSubjectCode]);
+
+  // Linha do tempo dos marcos temporais (7, 15 e 30 dias)
+  const auditTimeline = useMemo(() => {
+    const start = new Date(evolutionState.study_start_date || new Date().toISOString());
+    const now = new Date();
+    const diffMs = now.getTime() - start.getTime();
+    const daysElapsed = Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+
+    const initialDone = Boolean(evolutionState.last_initial_check);
+    const initialDaysLeft = Math.max(0, 7 - daysElapsed);
+
+    const biweeklyDone = Boolean(evolutionState.last_biweekly_check);
+    const biweeklyDaysLeft = Math.max(0, 15 - (daysElapsed % 15));
+
+    const monthlyDone = Boolean(evolutionState.last_monthly_check);
+    const monthlyDaysLeft = Math.max(0, 30 - (daysElapsed % 30));
+
+    return {
+      daysElapsed,
+      initialDone,
+      initialDaysLeft,
+      biweeklyDone,
+      biweeklyDaysLeft,
+      monthlyDone,
+      monthlyDaysLeft,
+      unlockedSubjects: evolutionState.unlocked_subjects_count || 3,
+    };
+  }, [evolutionState]);
+
   // Sincroniza o caderno selecionado no form quando a matéria muda
   useEffect(() => {
     if (availableSubjectNotebooks.length > 0) {
       const currentExists = availableSubjectNotebooks.some((nb) => nb.id === selectedNotebookId);
       if (!currentExists) {
+        // Prioriza cadernos que precisam refazer erros, ou primeiro em estudo
         const pending = availableSubjectNotebooks.find(
           (nb) => nb.learning_status === 'refazer_erros' || nb.learning_status === 'em_estudo'
         );
@@ -349,6 +411,79 @@ export default function ControleAprendizadoPage() {
               </div>
             </div>
           )}
+
+          {/* Barra de Marcos de Evolução Metodológica */}
+          <div className="mt-5 border-t border-border/60 pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* Marco 1: 7 Dias (Marco Inicial) */}
+            <div className="rounded-2xl border border-border/80 bg-background/50 p-3 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+                  <Target className="h-3.5 w-3.5" />
+                  <span>Marco Inicial (7 Dias)</span>
+                </span>
+                <span
+                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                    auditTimeline.initialDone
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-amber-500/20 text-amber-300'
+                  }`}
+                >
+                  {auditTimeline.initialDone ? 'Concluído' : `${auditTimeline.initialDaysLeft}d restantes`}
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-400">
+                Auditoria Geral: Redimensiona ciclo para 3, 4, 5 ou 6 matérias e adiciona até +10 cadernos.
+              </p>
+            </div>
+
+            {/* Marco 2: 15 Dias (Quinzenal) */}
+            <div className="rounded-2xl border border-border/80 bg-background/50 p-3 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-blue-300 flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5" />
+                  <span>Marco Quinzenal (15d)</span>
+                </span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300">
+                  {auditTimeline.biweeklyDaysLeft}d p/ análise
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-400">
+                Foco em cadernos: &gt;80% (+5 cad) ou &gt;90% (+10 cad) por disciplina na quinzena (teto 30).
+              </p>
+            </div>
+
+            {/* Marco 3: 30 Dias (Mensal) */}
+            <div className="rounded-2xl border border-border/80 bg-background/50 p-3 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-purple-300 flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Marco Mensal (30d)</span>
+                </span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300">
+                  {auditTimeline.monthlyDaysLeft}d p/ expansão
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-400">
+                Expansão estrutural: até +2 matérias no ciclo por média &ge;80% e teto de cadernos (máx 6).
+              </p>
+            </div>
+
+            {/* Marco 4: Autonomia do Aluno (Opção B) */}
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
+                  <Shield className="h-3.5 w-3.5" />
+                  <span>Autonomia do Aluno</span>
+                </span>
+                <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                  {auditTimeline.unlockedSubjects} de 6 vagas
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-400">
+                Você escolhe livremente quais matérias ativam o seu tempo no ciclo de estudos!
+              </p>
+            </div>
+          </div>
         </div>
 
         {/* ========================================================= */}
@@ -411,61 +546,117 @@ export default function ControleAprendizadoPage() {
         </div>
 
         {/* ========================================================= */}
-        {/* 3. FORMULÁRIO DE LANÇAMENTO & FEEDBACK PEDAGÓGICO         */}
+        {/* 3. SELETOR DE DISCIPLINAS & FASES METODOLÓGICAS          */}
+        {/* ========================================================= */}
+        <div className="rounded-3xl border border-border bg-background-card p-5 sm:p-6 shadow-xl space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2.5">
+              <Shield className="h-5 w-5 text-primary-light" />
+              <div>
+                <h2 className="text-base font-bold text-white">
+                  Disciplinas & Fases do Aluno
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Cada matéria evolui em sua própria fase metodológica: Bereano → Discípulo → Obreiro Aprovado → Apologista
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-[11px] font-bold text-slate-300 bg-background-elevated px-3 py-1 rounded-xl border border-border">
+                {activeSubject.name}
+              </span>
+            </div>
+          </div>
+
+          {/* Grid de Disciplinas com Badges de Fase */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-2">
+            {catalogSubjects.map((sub) => {
+              const isSelected = selectedSubjectCode === sub.code;
+              const subPhase = getSubjectPhase(sub.code);
+              const phaseCfg = PHASE_CONFIG[subPhase] || PHASE_CONFIG.bereano;
+              const unlockedCap = evolutionState.unlocked_notebooks_per_subject?.[sub.code] || 5;
+
+              return (
+                <button
+                  key={sub.code}
+                  type="button"
+                  onClick={() => setSelectedSubjectCode(sub.code)}
+                  className={`rounded-2xl border p-2.5 text-left transition flex flex-col justify-between gap-2 active:scale-95 relative overflow-hidden ${
+                    isSelected
+                      ? 'border-primary bg-primary/15 shadow-lg shadow-primary/20 ring-1 ring-primary-light'
+                      : 'border-border/80 bg-background/50 hover:border-border-hover hover:bg-background-elevated/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between w-full">
+                    <span className="text-xs font-black text-white">{sub.code}</span>
+                    <span
+                      className="h-2 w-2 rounded-full shrink-0"
+                      style={{ backgroundColor: sub.color || '#8B5CF6' }}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div
+                      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[9px] font-bold border ${phaseCfg.border} ${phaseCfg.bg} ${phaseCfg.color}`}
+                    >
+                      <span>{phaseCfg.icon}</span>
+                      <span className="truncate">{phaseCfg.label}</span>
+                    </div>
+
+                    <p className="text-[10px] text-slate-400 font-mono">
+                      {unlockedCap}/30 cad
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* ========================================================= */}
+        {/* 4. COCKPIT INTERATIVO: MENTOR CONVERSACIONAL & LANÇAMENTO */}
         {/* ========================================================= */}
         <div ref={formRef} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Coluna Esquerda: Formulário de Lançamento (7 colunas) */}
-          <div className="lg:col-span-7 rounded-3xl border border-border bg-background-card p-5 sm:p-6 shadow-xl space-y-5">
+          {/* Coluna Esquerda: Diálogo Conversacional com o Mentor (7 colunas) */}
+          <div className="lg:col-span-7">
+            <SubjectMentorChat
+              subjectCode={selectedSubjectCode}
+              subjectName={activeSubject.name}
+              subjectColor={activeSubject.color}
+              phase={activePhase}
+              messages={subjectChatMessages}
+              onSendMessage={(text) => sendSubjectChatMessage(selectedSubjectCode, text, 'aluno')}
+              onConfirmTecAction={confirmTecAction}
+            />
+          </div>
+
+          {/* Coluna Direita: Lançamento de Desempenho TEC & Diretriz (5 colunas) */}
+          <div className="lg:col-span-5 rounded-3xl border border-border bg-background-card p-5 sm:p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-border/60 pb-3">
               <div className="flex items-center gap-2">
                 <TrendingUp className="h-5 w-5 text-primary-light" />
-                <h2 className="text-base font-bold text-white">Lançar Desempenho do TEC Concursos</h2>
+                <div>
+                  <h2 className="text-base font-bold text-white">Lançar Desempenho no TEC</h2>
+                  <p className="text-[11px] text-slate-400">
+                    {activeSubject.name} • {activeUnlockedNotebooksCap}/30 Cadernos Liberados
+                  </p>
+                </div>
               </div>
-              <span className="text-[10px] font-mono text-slate-400 bg-background-elevated px-2 py-0.5 rounded-md border border-border">
-                Passo a Passo
-              </span>
+              <div
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold ${activePhaseConfig.border} ${activePhaseConfig.bg} ${activePhaseConfig.color}`}
+              >
+                <span>{activePhaseConfig.icon}</span>
+                <span>Fase {activePhaseConfig.label}</span>
+              </div>
             </div>
 
             <form onSubmit={handleRegisterAccuracy} className="space-y-4">
-              {/* Passo 1: Selecionar Disciplina em Chips Horizontais */}
+              {/* Seleção do Caderno */}
               <div>
                 <label className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center justify-between">
-                  <span>1. Selecione a Disciplina</span>
-                  <span className="text-[11px] text-slate-400 font-normal">
-                    {catalogSubjects.find((s) => s.code === selectedSubjectCode)?.name}
-                  </span>
-                </label>
-                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-9 gap-1.5 mt-2">
-                  {catalogSubjects.map((sub) => {
-                    const isSelected = selectedSubjectCode === sub.code;
-                    const nbCount = catalogNotebooks.filter((nb) => nb.subject_code === sub.code).length;
-                    return (
-                      <button
-                        key={sub.code}
-                        type="button"
-                        onClick={() => setSelectedSubjectCode(sub.code)}
-                        className={`rounded-xl border py-2 px-1 text-center transition flex flex-col items-center justify-center gap-0.5 active:scale-95 ${
-                          isSelected
-                            ? 'border-primary bg-primary text-white shadow-md shadow-primary/30 ring-1 ring-primary-light'
-                            : 'border-border bg-background/50 text-slate-400 hover:border-border-hover hover:text-slate-200'
-                        }`}
-                      >
-                        <span className="text-xs font-black">{sub.code}</span>
-                        <span className={`text-[9px] font-mono ${isSelected ? 'text-white/80' : 'text-slate-500'}`}>
-                          {nbCount} cad
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Passo 2: Selecionar Caderno */}
-              <div>
-                <label className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center justify-between">
-                  <span>2. Caderno de Questões</span>
+                  <span>Caderno de Questões (Fila Sequencial)</span>
                   <span className="text-[11px] text-slate-500 font-mono">
-                    {availableSubjectNotebooks.length} disponíveis
+                    {availableSubjectNotebooks.length} no acervo
                   </span>
                 </label>
                 <select
@@ -478,9 +669,11 @@ export default function ControleAprendizadoPage() {
                     const levelTag = (nb.group_level || 0) > 0 ? ` [NÍVEL ${nb.group_level}]` : '';
                     const statusTag = nb.learning_status ? ` (${nb.learning_status.toUpperCase()})` : '';
                     const accTag = typeof nb.accuracy_percentage === 'number' ? ` - ${nb.accuracy_percentage}%` : '';
+                    const isBeyondCap = nb.display_order > activeUnlockedNotebooksCap && !nb.group_level;
+                    const lockPrefix = isBeyondCap ? '🔒 ' : '';
                     return (
                       <option key={nb.id} value={nb.id} className="bg-[#141029] text-white">
-                        {nb.name}
+                        {lockPrefix}#{nb.display_order} {nb.name}
                         {passTag}
                         {levelTag}
                         {statusTag}
@@ -503,8 +696,8 @@ export default function ControleAprendizadoPage() {
                         }`}
                       >
                         {(targetNotebook.pass_count || 1) > 1
-                          ? `🔁 ${targetNotebook.pass_count}ª Passagem (Caderno Reiniciado)`
-                          : '1ª Passagem (Bateria Inicial)'}
+                          ? `🔁 ${targetNotebook.pass_count}ª Passagem`
+                          : '1ª Passagem (Bereano)'}
                       </span>
                     </div>
 
@@ -512,26 +705,26 @@ export default function ControleAprendizadoPage() {
                       {targetNotebook.topics}
                     </p>
 
-                    {targetNotebook.current_stage === 'second_pass_pending' && (
-                      <p className="text-[11px] text-emerald-300 font-medium pt-0.5">
-                        ✨ Caderno zerado do zero no TEC! Lance aqui o percentual obtido na {targetNotebook.pass_count || 2}ª passagem completa.
+                    {targetNotebook.learning_status === 'refazer_erros' && (
+                      <p className="text-[11px] text-amber-300 font-medium pt-0.5">
+                        ⚠️ Caderno em Refazer Erros: Zere os erros no TEC até atingir 100% para reiniciar para a próxima passagem ou liberar o Stand By.
                       </p>
                     )}
 
-                    {targetNotebook.current_stage === 'clearing_errors' && (
-                      <p className="text-[11px] text-amber-300 font-medium pt-0.5">
-                        ⚠️ Fase: Zerando erros no TEC até atingir 100%. Ao atingir 100%, o caderno será totalmente reiniciado para a {(targetNotebook.pass_count || 1) + 1}ª passagem.
+                    {targetNotebook.learning_status === 'stand_by' && (
+                      <p className="text-[11px] text-emerald-300 font-medium pt-0.5">
+                        ⭐ Caderno em Stand By: Pronto para agrupamento temático com outro caderno da matéria!
                       </p>
                     )}
                   </div>
                 )}
               </div>
 
-              {/* Passo 3: Inserir Percentual de Acerto do TEC */}
+              {/* Inserir Percentual de Acerto do TEC */}
               <div>
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                    3. Percentual Obtido no TEC Concursos (%)
+                    Percentual Obtido no TEC Concursos (%)
                   </label>
                   <span className="text-[11px] text-slate-500">Ex: 85, 92.5 ou 100</span>
                 </div>
@@ -570,7 +763,7 @@ export default function ControleAprendizadoPage() {
                     onClick={() => setAccuracyInput('100')}
                     className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/20 transition active:scale-95"
                   >
-                    ✓ 100% (Erros Zerados)
+                    ✓ 100% (Zerou Erros)
                   </button>
                 </div>
               </div>
@@ -584,20 +777,12 @@ export default function ControleAprendizadoPage() {
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
-          </div>
 
-          {/* Coluna Direita: Diretriz Pedagógica & Feedback (5 colunas) */}
-          <div className="lg:col-span-5 rounded-3xl border border-border bg-background-card p-5 sm:p-6 shadow-xl space-y-4">
-            <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-              <Award className="h-5 w-5 text-amber-300" />
-              <h2 className="text-base font-bold text-white">Diretriz Pedagógica Cronos</h2>
-            </div>
-
-            {/* Resultado do Último Lançamento (se houver) */}
+            {/* Resultado do Último Lançamento */}
             {lastFeedbackResult ? (
-              <div className="space-y-4 animate-in fade-in zoom-in-95 duration-200">
+              <div className="space-y-3 pt-2 border-t border-border/60 animate-in fade-in zoom-in-95 duration-200">
                 <div
-                  className={`rounded-2xl border p-4.5 space-y-2 ${
+                  className={`rounded-2xl border p-4 space-y-2 ${
                     lastFeedbackResult.accuracy >= 100
                       ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-200'
                       : lastFeedbackResult.accuracy >= 90
@@ -637,78 +822,41 @@ export default function ControleAprendizadoPage() {
                       {lastFeedbackResult.mergedNotebook.name}
                     </p>
                     <p className="text-[11px] text-slate-300">
-                      {lastFeedbackResult.mergedNotebook.topics}
+                      O Mentor registrou a instrução no chat ao lado. Realize o agrupamento no TEC e confirme no chat!
                     </p>
                   </div>
                 )}
               </div>
             ) : hasLivePreview ? (
-              /* Prévia Dinâmica da Regra Pedagógica */
-              <div className="rounded-2xl border border-primary/40 bg-primary/10 p-4 space-y-2 animate-in fade-in duration-150">
+              <div className="rounded-2xl border border-primary/40 bg-primary/10 p-3.5 space-y-1.5 animate-in fade-in duration-150">
                 <span className="text-xs font-bold text-primary-light flex items-center gap-1.5">
                   <Zap className="h-4 w-4 text-amber-300" />
                   <span>Prévia do Desfecho ({parsedAccuracyInput}%)</span>
                 </span>
                 <p className="text-xs text-slate-200 leading-relaxed">
                   {parsedAccuracyInput < 90
-                    ? `O caderno ficará em REFAZER ERROS. Você deve zerar os erros no TEC até 100% e depois reiniciar o caderno inteiro para a ${(targetNotebook?.pass_count || 1) + 1}ª passagem.`
+                    ? `Ficará em REFAZER ERROS. Zere os erros no TEC até 100% e reinicie todo o caderno para a ${(targetNotebook?.pass_count || 1) + 1}ª passagem.`
                     : parsedAccuracyInput < 100
-                    ? `O caderno ficará em REFAZER ERROS rumo ao Stand By. Zere os erros no TEC até atingir 100% para habilitar o Stand By.`
-                    : `O caderno atingiu 100%! Entrará imediatamente em STAND BY aguardando outro caderno da mesma disciplina para fusão em Caderno Agrupado.`}
+                    ? `Ficará em REFAZER ERROS rumo ao Stand By. Zere os erros no TEC até atingir 100% para habilitar o Stand By.`
+                    : `Caderno atingiu 100%! Entrará imediatamente em STAND BY aguardando outro caderno da disciplina para agrupamento.`}
                 </p>
               </div>
             ) : (
-              /* Instruções Pedagógicas Padrão */
-              <div className="space-y-3 text-xs text-slate-300">
-                <p className="text-slate-400">
-                  O Cronos calcula a esteira de maestria do concurseiro conforme as regras oficiais:
-                </p>
-
-                <div className="space-y-2.5">
-                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-1">
-                    <span className="font-bold text-amber-300 flex items-center gap-1.5 text-xs">
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                      Abaixo de 90% (&lt; 90%)
-                    </span>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">
-                      Zerar questões erradas no TEC até 100% e depois <strong>zerar todo o caderno e reiniciar a próxima passagem</strong> (1ª, 2ª, 3ª... até atingir &ge; 90%).
-                    </p>
+              <div className="pt-2 border-t border-border/60 text-xs text-slate-400 space-y-2">
+                <p className="font-semibold text-slate-300">Fases do Aluno no Método Cronos:</p>
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-2">
+                    <span className="font-bold text-amber-300">📜 Bereano:</span> 1ª passada nos 30 cadernos sequenciais lendo comentários.
                   </div>
-
-                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 space-y-1">
-                    <span className="font-bold text-emerald-300 flex items-center gap-1.5 text-xs">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Acima de 90% (&ge; 90%)
-                    </span>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">
-                      Zerar questões erradas até 100% e colocar em <strong>Stand By</strong>. Dois cadernos em Stand By da mesma matéria fundem-se em um <strong>Caderno Agrupado de Maestria</strong>.
-                    </p>
+                  <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-2">
+                    <span className="font-bold text-blue-300">🛡️ Discípulo:</span> Repetições sequenciais até colocar cadernos em Stand By (&ge;90%).
                   </div>
-                </div>
-              </div>
-            )}
-
-            {/* Informações Resumidas do Caderno Selecionado */}
-            {targetNotebook && (
-              <div className="border-t border-border/60 pt-3 flex items-center justify-between text-xs text-slate-400">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono font-bold text-primary-light">
-                    {targetNotebook.subject_code}
-                  </span>
-                  <span className="text-white font-semibold truncate max-w-[200px]">
-                    {targetNotebook.name}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span
-                    className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                      (targetNotebook.pass_count || 1) > 1
-                        ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
-                        : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
-                    }`}
-                  >
-                    {targetNotebook.pass_count || 1}ª Passagem
-                  </span>
+                  <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-2">
+                    <span className="font-bold text-purple-300">⚔️ Obreiro Aprovado:</span> Agrupamento sucessivo de cadernos no TEC Concursos.
+                  </div>
+                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-2">
+                    <span className="font-bold text-emerald-300">👑 Apologista:</span> Fusão final em 1 Caderno Mestre da matéria.
+                  </div>
                 </div>
               </div>
             )}
@@ -861,18 +1009,22 @@ export default function ControleAprendizadoPage() {
 
                 const subjectMeta = catalogSubjects.find((s) => s.code === nb.subject_code);
                 const subColor = subjectMeta?.color || '#8B5CF6';
+                const subjectCap = evolutionState.unlocked_notebooks_per_subject?.[nb.subject_code] || 5;
+                const isLocked = !nb.group_level && nb.display_order > subjectCap;
 
                 return (
                   <div
                     key={nb.id}
                     className={`rounded-2xl border transition-all p-4.5 space-y-3 flex flex-col justify-between ${
-                      isSelectedInForm
+                      isLocked
+                        ? 'border-border/40 bg-background/25 opacity-75'
+                        : isSelectedInForm
                         ? 'border-primary bg-primary/10 shadow-lg ring-1 ring-primary-light'
                         : 'border-border/80 bg-background/50 hover:border-border-hover'
                     }`}
                   >
                     <div>
-                      {/* Topo do Card: Badge da Matéria + Passagem */}
+                      {/* Topo do Card: Badge da Matéria + Passagem + Ordem Sequencial */}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                           <span
@@ -882,6 +1034,9 @@ export default function ControleAprendizadoPage() {
                           <span className="font-mono text-xs font-black text-slate-200">
                             {nb.subject_code}
                           </span>
+                          <span className="font-mono text-[10px] text-slate-400">
+                            #{nb.display_order}
+                          </span>
                           {(nb.group_level || 0) > 0 && (
                             <span className="rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-1.5 py-0.2 text-[9px] font-bold">
                               NÍVEL {nb.group_level}
@@ -889,16 +1044,22 @@ export default function ControleAprendizadoPage() {
                           )}
                         </div>
 
-                        {/* Badge de Passagem */}
-                        <span
-                          className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                            isSecondPass
-                              ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-[0_0_8px_rgba(168,85,247,0.3)]'
-                              : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
-                          }`}
-                        >
-                          {isSecondPass ? `🔁 ${nb.pass_count}ª Passagem` : '1ª Passagem'}
-                        </span>
+                        {/* Badge de Passagem / Bloqueio */}
+                        {isLocked ? (
+                          <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-400 border border-border flex items-center gap-1">
+                            <Lock className="h-3 w-3" /> Bloqueado
+                          </span>
+                        ) : (
+                          <span
+                            className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                              isSecondPass
+                                ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-[0_0_8px_rgba(168,85,247,0.3)]'
+                                : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
+                            }`}
+                          >
+                            {isSecondPass ? `🔁 ${nb.pass_count}ª Passagem` : '1ª Passagem'}
+                          </span>
+                        )}
                       </div>
 
                       {/* Nome do Caderno e Tópicos */}
@@ -932,7 +1093,9 @@ export default function ControleAprendizadoPage() {
 
                         <span
                           className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
-                            nb.learning_status === 'stand_by'
+                            isLocked
+                              ? 'bg-slate-800 text-slate-400 border border-border'
+                              : nb.learning_status === 'stand_by'
                               ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                               : nb.learning_status === 'refazer_erros'
                               ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
@@ -941,7 +1104,9 @@ export default function ControleAprendizadoPage() {
                               : 'bg-slate-800 text-slate-300 border border-border'
                           }`}
                         >
-                          {nb.learning_status === 'refazer_erros'
+                          {isLocked
+                            ? 'Bloqueado'
+                            : nb.learning_status === 'refazer_erros'
                             ? 'Zerar Erros'
                             : nb.learning_status || 'Em Estudo'}
                         </span>
@@ -951,15 +1116,22 @@ export default function ControleAprendizadoPage() {
                     {/* Ações do Card */}
                     <div className="pt-2 border-t border-border/40 space-y-2">
                       <div className="flex items-center gap-2">
-                        {/* Botão de Lançar % Imediato */}
-                        <button
-                          type="button"
-                          onClick={() => handleQuickLaunchNotebook(nb)}
-                          className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-primary/20 hover:bg-primary border border-primary/40 py-2 text-xs font-bold text-primary-light hover:text-white transition active:scale-95"
-                        >
-                          <Zap className="h-3.5 w-3.5" />
-                          <span>Lançar Desempenho</span>
-                        </button>
+                        {/* Botão de Lançar % Imediato ou Indicador de Bloqueio */}
+                        {isLocked ? (
+                          <div className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-background-elevated/40 border border-border/60 py-2 text-xs font-semibold text-slate-500">
+                            <Lock className="h-3.5 w-3.5" />
+                            <span>Libera com &gt; 80% nos marcos</span>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleQuickLaunchNotebook(nb)}
+                            className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-primary/20 hover:bg-primary border border-primary/40 py-2 text-xs font-bold text-primary-light hover:text-white transition active:scale-95"
+                          >
+                            <Zap className="h-3.5 w-3.5" />
+                            <span>Lançar Desempenho</span>
+                          </button>
+                        )}
 
                         {/* Botão de Histórico */}
                         {hasHistory && (

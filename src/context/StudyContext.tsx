@@ -9,6 +9,8 @@ import {
   LearningRecord,
   EvolutionState,
   EvolutionNotification,
+  SubjectMethodPhase,
+  SubjectChatMessage,
 } from '@/types/database';
 import { soundEffects } from '@/lib/audio';
 import { createClient } from '@/lib/supabase/client';
@@ -79,18 +81,59 @@ export const INITIAL_EVOLUTION_STATE: EvolutionState = {
     DPPM: 5,
     IN: 5,
   },
+  subject_phases: {
+    LP: 'bereano',
+    DA: 'bereano',
+    DC: 'bereano',
+    DP: 'bereano',
+    RL: 'bereano',
+    DPP: 'bereano',
+    DPM: 'bereano',
+    DPPM: 'bereano',
+    IN: 'bereano',
+  },
   notifications: [
     {
       id: 'notif-welcome',
-      type: 'mensal_materias',
-      title: '🧬 Bem-vindo ao Modo Evolução!',
-      message: 'Você iniciou com 3 matérias e 5 cadernos disponíveis por disciplina. Realize as baterias de questões para desbloquear novas matérias e cadernos a cada 15 e 30 dias!',
+      type: 'inicial_7d',
+      title: '🧬 Bem-vindo ao Controle de Aprendizado!',
+      message: 'Você iniciou com 3 matérias e 5 cadernos sequenciais liberados. Realize as baterias de questões para desbravar a fase Bereano e desbloquear novas matérias e cadernos a cada 7, 15 e 30 dias!',
       reward_text: '3 Matérias e 5 Cadernos liberados',
       created_at: new Date().toISOString(),
       read: false,
     },
   ],
 };
+
+export const INITIAL_SUBJECT_MESSAGES: SubjectChatMessage[] = [
+  {
+    id: 'msg-welcome-lp',
+    subject_code: 'LP',
+    sender: 'mentor',
+    sender_name: 'Mentor Cronos',
+    message: 'Olá! Seja muito bem-vindo à jornada de Língua Portuguesa na Fase Bereano. Seu foco inicial é desbravar os cadernos sequenciais lendo atentamente os comentários das questões para extrair e consolidar a teoria. Os primeiros 5 cadernos estão liberados para você iniciar!',
+    type: 'chat_geral',
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'msg-welcome-da',
+    subject_code: 'DA',
+    sender: 'mentor',
+    sender_name: 'Mentor Cronos',
+    message: 'Olá! Bem-vindo a Direito Administrativo na Fase Bereano. Desbrave cada bateria com calma, extraindo a doutrina e a jurisprudência pelos comentários no TEC Concursos. Lance seu percentual após cada caderno!',
+    type: 'chat_geral',
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'msg-welcome-dc',
+    subject_code: 'DC',
+    sender: 'mentor',
+    sender_name: 'Mentor Cronos',
+    message: 'Olá! Bem-vindo a Direito Constitucional na Fase Bereano. Resolva as questões sequencialmente na ordem dos cadernos e registre seu desempenho para acompanharmos sua evolução rumo a Discípulo e Obreiro Aprovado!',
+    type: 'chat_geral',
+    created_at: new Date().toISOString(),
+  },
+];
 
 export const INITIAL_CATALOG_SUBJECTS: CatalogSubject[] = [
   { code: 'LP', name: 'Língua Portuguesa (LP)', group: 'Linguagem', color: '#8B5CF6' },
@@ -252,6 +295,16 @@ interface StudyContextType {
   checkEvolutionMilestones: () => void;
   markNotificationAsRead: (id: string) => void;
   clearAllNotifications: () => void;
+  getSubjectPhase: (subjectCode: string) => SubjectMethodPhase;
+  // Diálogo Conversacional com o Aluno (Mentor por Matéria)
+  subjectChatMessages: SubjectChatMessage[];
+  sendSubjectChatMessage: (
+    subjectCode: string,
+    message: string,
+    sender?: 'mentor' | 'aluno',
+    metadata?: SubjectChatMessage['metadata']
+  ) => void;
+  confirmTecAction: (messageId: string) => void;
 }
 
 const StudyContext = createContext<StudyContextType | undefined>(undefined);
@@ -268,6 +321,7 @@ export const getStorageKeys = (uid?: string | null) => {
     STUDY_MODE: `${prefix}_study_mode_v1`,
     LEARNING_RECORDS: `${prefix}_learning_records_v1`,
     EVOLUTION_STATE: `${prefix}_evolution_state_v1`,
+    SUBJECT_CHAT_MESSAGES: `${prefix}_subject_chat_messages_v1`,
   };
 };
 
@@ -331,6 +385,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [studyMode, setStudyModeState] = useState<StudyMode>('evolucao');
   const [learningRecords, setLearningRecords] = useState<LearningRecord[]>([]);
   const [evolutionState, setEvolutionState] = useState<EvolutionState>(INITIAL_EVOLUTION_STATE);
+  const [subjectChatMessages, setSubjectChatMessages] = useState<SubjectChatMessage[]>(INITIAL_SUBJECT_MESSAGES);
   const [isHydrated, setIsHydrated] = useState(false);
 
   const resetToVirginState = useCallback(() => {
@@ -343,6 +398,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     setActiveStudyCycleNumberState(1);
     setStudyModeState('evolucao');
     setEvolutionState(INITIAL_EVOLUTION_STATE);
+    setSubjectChatMessages(INITIAL_SUBJECT_MESSAGES);
   }, []);
 
   const isUUID = useCallback((str?: string | null) => {
@@ -703,7 +759,21 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             setEvolutionState((prev) => ({
               ...prev,
               ...parsed,
+              subject_phases: {
+                ...prev.subject_phases,
+                ...(parsed.subject_phases || {}),
+              },
             }));
+          }
+        }
+      } catch {}
+
+      try {
+        const savedMsgs = localStorage.getItem(userStorage.SUBJECT_CHAT_MESSAGES);
+        if (savedMsgs) {
+          const parsed = JSON.parse(savedMsgs);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setSubjectChatMessages(parsed);
           }
         }
       } catch {}
@@ -789,6 +859,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(userStorage.STUDY_MODE, studyMode);
       localStorage.setItem(userStorage.LEARNING_RECORDS, JSON.stringify(learningRecords));
       localStorage.setItem(userStorage.EVOLUTION_STATE, JSON.stringify(evolutionState));
+      localStorage.setItem(userStorage.SUBJECT_CHAT_MESSAGES, JSON.stringify(subjectChatMessages));
     } catch (e) {
       console.warn('Erro ao salvar no localStorage:', e);
     }
@@ -801,6 +872,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     studyMode,
     learningRecords,
     evolutionState,
+    subjectChatMessages,
     isHydrated,
     userId,
   ]);
@@ -1756,6 +1828,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       }
 
       let generatedMergedNotebook: NotebookItem | undefined;
+      let isFinalMaster = false;
+      let partnerNb: NotebookItem | undefined;
 
       const newHistoryItem = {
         pass_number: currentPass,
@@ -1788,8 +1862,10 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
         // 2. FUSÃO AUTOMÁTICA EM STAND BY:
         // Se entrou em stand_by, procura outro caderno da mesma matéria no mesmo nível também em stand_by
+        let promotedPhase: SubjectMethodPhase | null = null;
+
         if (nextStatus === 'stand_by') {
-          const matchingPartner = updatedNbs.find(
+          partnerNb = updatedNbs.find(
             (nb) =>
               nb.subject_code.toUpperCase() === code &&
               nb.id !== notebookId &&
@@ -1797,64 +1873,133 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
               (nb.group_level || 0) === prevGroupLevel
           );
 
-          if (matchingPartner) {
+          if (partnerNb) {
             const nextLevel = prevGroupLevel + 1;
             const cleanNameA =
               targetNb?.name?.split(' - ').slice(1).join(' - ') || targetNb?.name || 'A';
             const cleanNameB =
-              matchingPartner.name?.split(' - ').slice(1).join(' - ') || matchingPartner.name || 'B';
+              partnerNb.name?.split(' - ').slice(1).join(' - ') || partnerNb.name || 'B';
 
             const newGrpId = `nb-grp-${Date.now()}`;
+            const targetOrder = targetNb?.display_order || 1;
+            const partnerOrder = partnerNb.display_order || 1;
+            const minOrder = Math.min(targetOrder, partnerOrder);
+
             const newGroupedNb: NotebookItem = {
               id: newGrpId,
               subject_code: code,
-              name: `${code} - Caderno Agrupado Nível ${nextLevel} (${cleanNameA} + ${cleanNameB})`,
-              topics: `Agrupamento de Maestria Nível ${nextLevel} [${targetNb?.topics || ''} + ${matchingPartner.topics || ''}]`,
-              questions_count: (targetNb?.questions_count || 100) + (matchingPartner.questions_count || 100),
-              display_order: updatedNbs.length + 1,
+              name: `${code} - CAAN${nextLevel} (${cleanNameA} + ${cleanNameB})`,
+              topics: `Agrupamento de Maestria Nível ${nextLevel} [${targetNb?.topics || ''} + ${partnerNb.topics || ''}]`,
+              questions_count: (targetNb?.questions_count || 100) + (partnerNb.questions_count || 100),
+              display_order: minOrder,
               learning_status: 'em_estudo',
               pass_count: 1,
               current_stage: 'initial_run',
               group_level: nextLevel,
               is_grouped: true,
-              merged_from_ids: [notebookId, matchingPartner.id],
+              merged_from_ids: [notebookId, partnerNb.id],
               updated_at: new Date().toISOString(),
             };
 
             generatedMergedNotebook = newGroupedNb;
 
-            // Marca os dois originais como 'agrupado'
+            // Marca os dois originais como 'agrupado' (saem da fila de estudo ativo)
             updatedNbs = updatedNbs.map((nb) => {
-              if (nb.id === notebookId || nb.id === matchingPartner.id) {
+              if (nb.id === notebookId || nb.id === partnerNb!.id) {
                 return {
                   ...nb,
-                  learning_status: 'agrupado',
-                  current_stage: 'agrupado',
-                  last_feedback: `Integrado ao Caderno Agrupado Nível ${nextLevel}`,
+                  learning_status: 'agrupado' as NotebookLearningStatus,
+                  current_stage: 'agrupado' as const,
+                  last_feedback: `Integrado ao Caderno Agrupado ${code} - CAAN${nextLevel}`,
                 };
               }
               return nb;
             });
 
-            // Adiciona o novo caderno agrupado
+            // Adiciona o novo caderno agrupado na ordem sequencial
             updatedNbs.push(newGroupedNb);
 
-            // Emite notificação de conquista de fusão
-            setEvolutionState((prevEvo) => ({
-              ...prevEvo,
-              notifications: [
-                {
-                  id: `notif-merge-${Date.now()}`,
-                  type: 'fusao_cadernos',
-                  title: `🧬 Novo Caderno Agrupado Nível ${nextLevel}!`,
-                  message: `Os cadernos "${targetNb?.name}" e "${matchingPartner.name}" foram combinados no Caderno Agrupado Nível ${nextLevel} de ${subName}.`,
-                  reward_text: `Caderno Agrupado Nível ${nextLevel} desbloqueado`,
-                  created_at: new Date().toISOString(),
-                  read: false,
+            // Verifica se este agrupamento gerou o Caderno Mestre Único (Apologista)
+            const remainingActiveForSub = updatedNbs.filter(
+              (nb) => nb.subject_code.toUpperCase() === code && nb.learning_status !== 'agrupado'
+            );
+            if (remainingActiveForSub.length === 1 && remainingActiveForSub[0].is_grouped) {
+              isFinalMaster = true;
+              promotedPhase = 'apologista';
+            } else {
+              const currentSubPhase = evolutionState.subject_phases?.[code] || 'bereano';
+              if (currentSubPhase !== 'obreiro_aprovado' && currentSubPhase !== 'apologista') {
+                promotedPhase = 'obreiro_aprovado';
+              }
+            }
+
+            // Atualiza fases e emite notificação
+            setEvolutionState((prevEvo) => {
+              const newPhases = { ...prevEvo.subject_phases };
+              if (promotedPhase) {
+                newPhases[code] = promotedPhase;
+              }
+              return {
+                ...prevEvo,
+                subject_phases: newPhases,
+                notifications: [
+                  {
+                    id: `notif-merge-${Date.now()}`,
+                    type: promotedPhase ? 'fase_metodologica' : 'fusao_cadernos',
+                    title: promotedPhase === 'apologista'
+                      ? `👑 GLÓRIA: APOLOGISTA em ${subName}!`
+                      : promotedPhase === 'obreiro_aprovado'
+                      ? `⚔️ Nova Fase: OBREIRO APROVADO em ${subName}!`
+                      : `🧬 Novo Caderno Agrupado ${code} - CAAN${nextLevel}!`,
+                    message: promotedPhase === 'apologista'
+                      ? `Todos os cadernos de ${subName} foram sintetizados no Caderno Mestre Único!`
+                      : `Os cadernos "${targetNb?.name}" e "${partnerNb?.name}" foram agrupados gerando o CAAN${nextLevel}. Acesse o TEC Concursos para unificar as pastas!`,
+                    reward_text: `Caderno Agrupado CAAN${nextLevel} liberado`,
+                    created_at: new Date().toISOString(),
+                    read: false,
+                  },
+                  ...prevEvo.notifications,
+                ],
+              };
+            });
+          }
+        }
+
+        // Verifica transição Bereano -> Discípulo caso não tenha havido fusão
+        if (!generatedMergedNotebook) {
+          const currentSubPhase = evolutionState.subject_phases?.[code] || 'bereano';
+          if (currentSubPhase === 'bereano') {
+            const subNbs = updatedNbs.filter((nb) => nb.subject_code.toUpperCase() === code);
+            const allHavePassed =
+              subNbs.length >= 30 &&
+              subNbs.every(
+                (nb) =>
+                  (nb.pass_count || 0) >= 1 &&
+                  (nb.accuracy_percentage !== undefined || (nb.pass_history && nb.pass_history.length > 0))
+              );
+
+            if (allHavePassed) {
+              promotedPhase = 'discipulo';
+              setEvolutionState((prevEvo) => ({
+                ...prevEvo,
+                subject_phases: {
+                  ...prevEvo.subject_phases,
+                  [code]: 'discipulo',
                 },
-                ...prevEvo.notifications,
-              ],
-            }));
+                notifications: [
+                  {
+                    id: `notif-discipulo-${Date.now()}`,
+                    type: 'fase_metodologica',
+                    title: `🛡️ Nova Fase: DISCÍPULO em ${subName}!`,
+                    message: `Você completou a 1ª passada nos 30 cadernos sequenciais de ${subName}. A teoria dos comentários foi construída com sucesso!`,
+                    reward_text: `Fase Discípulo Desbloqueada`,
+                    created_at: new Date().toISOString(),
+                    read: false,
+                  },
+                  ...prevEvo.notifications,
+                ],
+              }));
+            }
           }
         }
 
@@ -1892,6 +2037,131 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
       setLearningRecords((prev) => [newRecord, ...prev]);
 
+      // 4. MENSAGEM HUMANIZADA NO CHAT DO MENTOR POR MATÉRIA:
+      if (generatedMergedNotebook) {
+        const curPhase = evolutionState.subject_phases?.[code] || 'bereano';
+        const isFirstObreiro = curPhase !== 'obreiro_aprovado' && curPhase !== 'apologista';
+        const nextLvl = (prevGroupLevel || 0) + 1;
+
+        if (isFinalMaster) {
+          const apologistaMsg: SubjectChatMessage = {
+            id: `msg-apologista-${Date.now()}`,
+            user_id: userId || undefined,
+            subject_code: code,
+            sender: 'mentor',
+            sender_name: 'Mentor Cronos',
+            message: `🏆 GLÓRIA E HONRA! Você alcançou o nível supremo de APOLOGISTA em ${subName}! Todos os 30 cadernos da disciplina foram agrupados no Caderno Mestre Consolidado. Sua retenção nesta matéria atingiu o patamar de excelência máxima para a prova!`,
+            type: 'mudanca_fase',
+            metadata: {
+              previous_phase: 'obreiro_aprovado',
+              new_phase: 'apologista',
+              grouped_code: generatedMergedNotebook.name,
+            },
+            created_at: new Date().toISOString(),
+          };
+          setSubjectChatMessages((prev) => [apologistaMsg, ...prev]);
+        } else if (isFirstObreiro) {
+          const obreiroMsg: SubjectChatMessage = {
+            id: `msg-obreiro-${Date.now()}`,
+            user_id: userId || undefined,
+            subject_code: code,
+            sender: 'mentor',
+            sender_name: 'Mentor Cronos',
+            message: `Parabéns, você evoluiu para Obreiro Aprovado! Em ${subName}, os cadernos "${targetNb?.name}" e "${partnerNb?.name}" foram dominados e agrupados, gerando o ${code} - CAAN${nextLvl}. Faça o agrupamento no TEC Concursos e me avise por aqui clicando no botão abaixo.`,
+            type: 'acao_tec',
+            metadata: {
+              notebook_id: generatedMergedNotebook.id,
+              notebook_name: generatedMergedNotebook.name,
+              previous_phase: curPhase,
+              new_phase: 'obreiro_aprovado',
+              tec_action_required: true,
+              tec_action_completed: false,
+              merged_notebooks: [targetNb?.name || 'A', partnerNb?.name || 'B'],
+              grouped_code: `CAAN${nextLvl}`,
+            },
+            created_at: new Date().toISOString(),
+          };
+          setSubjectChatMessages((prev) => [obreiroMsg, ...prev]);
+        } else {
+          const grpMsg: SubjectChatMessage = {
+            id: `msg-grp-${Date.now()}`,
+            user_id: userId || undefined,
+            subject_code: code,
+            sender: 'mentor',
+            sender_name: 'Mentor Cronos',
+            message: `Excelente progresso em Obreiro Aprovado! Em ${subName}, os cadernos "${targetNb?.name}" e "${partnerNb?.name}" atingiram 100% e foram agrupados no ${code} - CAAN${nextLvl}. Faça o agrupamento dessas pastas no TEC Concursos e confirme abaixo!`,
+            type: 'acao_tec',
+            metadata: {
+              notebook_id: generatedMergedNotebook.id,
+              notebook_name: generatedMergedNotebook.name,
+              tec_action_required: true,
+              tec_action_completed: false,
+              merged_notebooks: [targetNb?.name || 'A', partnerNb?.name || 'B'],
+              grouped_code: `CAAN${nextLvl}`,
+            },
+            created_at: new Date().toISOString(),
+          };
+          setSubjectChatMessages((prev) => [grpMsg, ...prev]);
+        }
+      } else {
+        const curPhase = evolutionState.subject_phases?.[code] || 'bereano';
+        if (accuracy < 90) {
+          const fbMsg: SubjectChatMessage = {
+            id: `msg-fb-${Date.now()}`,
+            user_id: userId || undefined,
+            subject_code: code,
+            sender: 'mentor',
+            sender_name: 'Mentor Cronos',
+            message: `Registrado: ${accuracy.toFixed(1)}% no caderno ${nbName} (${currentPass}ª Passagem). O método orienta: como ficou abaixo de 90%, leia com atenção os comentários no TEC Concursos e refaça as questões erradas até alcançar 100%, para então reiniciar o caderno completo.`,
+            type: 'feedback_lancamento',
+            metadata: {
+              notebook_id: notebookId,
+              notebook_name: nbName,
+              accuracy,
+              pass_number: currentPass,
+            },
+            created_at: new Date().toISOString(),
+          };
+          setSubjectChatMessages((prev) => [fbMsg, ...prev]);
+        } else if (accuracy < 100) {
+          const fbMsg: SubjectChatMessage = {
+            id: `msg-fb-${Date.now()}`,
+            user_id: userId || undefined,
+            subject_code: code,
+            sender: 'mentor',
+            sender_name: 'Mentor Cronos',
+            message: `Ótimo desempenho! ${accuracy.toFixed(1)}% no caderno ${nbName} (${currentPass}ª Passagem). Você já está na faixa de alta retenção (≥90%). Agora é só zerar as poucas questões erradas para colocar este caderno em Stand By rumo ao agrupamento!`,
+            type: 'feedback_lancamento',
+            metadata: {
+              notebook_id: notebookId,
+              notebook_name: nbName,
+              accuracy,
+              pass_number: currentPass,
+            },
+            created_at: new Date().toISOString(),
+          };
+          setSubjectChatMessages((prev) => [fbMsg, ...prev]);
+        } else {
+          const fbMsg: SubjectChatMessage = {
+            id: `msg-fb-${Date.now()}`,
+            user_id: userId || undefined,
+            subject_code: code,
+            sender: 'mentor',
+            sender_name: 'Mentor Cronos',
+            message: `Perfeito! 100% de aproveitamento no caderno ${nbName} (${currentPass}ª Passagem). O caderno atingiu o domínio e está em STAND BY, aguardando o próximo caderno da disciplina atingir a meta para realizarmos a fusão.`,
+            type: 'feedback_lancamento',
+            metadata: {
+              notebook_id: notebookId,
+              notebook_name: nbName,
+              accuracy,
+              pass_number: currentPass,
+            },
+            created_at: new Date().toISOString(),
+          };
+          setSubjectChatMessages((prev) => [fbMsg, ...prev]);
+        }
+      }
+
       // PERSISTÊNCIA NATIVA NO SUPABASE
       if (userId) {
         const activeSub = activeCycleSubjects.find((s) => s.code?.toUpperCase() === code || s.name.includes(code));
@@ -1925,7 +2195,6 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             }
           });
 
-        // Tenta também gravar na tabela learning_records se existir
         supabase
           .from('learning_records')
           .insert({
@@ -1954,7 +2223,107 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         generatedMergedNotebook,
       };
     },
-    [catalogSubjects, catalogNotebooks, activeCycleSubjects, userId, supabase]
+    [catalogSubjects, catalogNotebooks, activeCycleSubjects, userId, supabase, evolutionState.subject_phases]
+  );
+
+  const sendSubjectChatMessage = useCallback(
+    (
+      subjectCode: string,
+      message: string,
+      sender: 'mentor' | 'aluno' = 'aluno',
+      metadata?: SubjectChatMessage['metadata']
+    ) => {
+      const code = subjectCode.trim().toUpperCase();
+      const targetSub = catalogSubjects.find((s) => s.code.toUpperCase() === code);
+      const subName = targetSub?.name || code;
+
+      const newMsg: SubjectChatMessage = {
+        id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        user_id: userId || undefined,
+        subject_code: code,
+        sender,
+        sender_name: sender === 'mentor' ? 'Mentor Cronos' : 'Você',
+        message,
+        type: metadata?.tec_action_required ? 'acao_tec' : sender === 'aluno' ? 'nota_estudo' : 'chat_geral',
+        metadata,
+        created_at: new Date().toISOString(),
+      };
+
+      setSubjectChatMessages((prev) => [newMsg, ...prev]);
+
+      if (sender === 'aluno') {
+        setTimeout(() => {
+          const mentorReply: SubjectChatMessage = {
+            id: `msg-reply-${Date.now()}`,
+            user_id: userId || undefined,
+            subject_code: code,
+            sender: 'mentor',
+            sender_name: 'Mentor Cronos',
+            message: `Anotação registrada com sucesso no seu diário de ${subName}! Mantenha o foco na resolução dos cadernos sequenciais e na leitura cuidadosa dos comentários.`,
+            type: 'chat_geral',
+            created_at: new Date().toISOString(),
+          };
+          setSubjectChatMessages((prev) => [mentorReply, ...prev]);
+        }, 600);
+      }
+    },
+    [userId, catalogSubjects]
+  );
+
+  const confirmTecAction = useCallback(
+    (messageId: string) => {
+      setSubjectChatMessages((prev) => {
+        let confirmedSubCode = 'LP';
+        let grpCode = 'CAAN';
+        const updated = prev.map((msg) => {
+          if (msg.id === messageId) {
+            confirmedSubCode = msg.subject_code;
+            grpCode = msg.metadata?.grouped_code || 'CAAN';
+            return {
+              ...msg,
+              metadata: {
+                ...msg.metadata,
+                tec_action_completed: true,
+              },
+            };
+          }
+          return msg;
+        });
+
+        const confirmMsg: SubjectChatMessage = {
+          id: `msg-confirm-${Date.now()}`,
+          user_id: userId || undefined,
+          subject_code: confirmedSubCode,
+          sender: 'aluno',
+          sender_name: 'Você',
+          message: `✅ Agrupamento do caderno ${grpCode} realizado com sucesso no TEC Concursos!`,
+          type: 'nota_estudo',
+          created_at: new Date().toISOString(),
+        };
+
+        const mentorPraise: SubjectChatMessage = {
+          id: `msg-praise-${Date.now()}`,
+          user_id: userId || undefined,
+          subject_code: confirmedSubCode,
+          sender: 'mentor',
+          sender_name: 'Mentor Cronos',
+          message: `Excelente! Seu agrupamento no TEC Concursos foi confirmado. Este caderno agora lidera sua fila de estudos consolidada!`,
+          type: 'chat_geral',
+          created_at: new Date().toISOString(),
+        };
+
+        return [mentorPraise, confirmMsg, ...updated];
+      });
+    },
+    [userId]
+  );
+
+  const getSubjectPhase = useCallback(
+    (subjectCode: string): SubjectMethodPhase => {
+      const code = subjectCode.trim().toUpperCase();
+      return evolutionState.subject_phases?.[code] || 'bereano';
+    },
+    [evolutionState.subject_phases]
   );
 
   const deleteLearningRecord = (id: string) => {
@@ -1998,76 +2367,163 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const newNotifications: EvolutionNotification[] = [...prev.notifications];
       let newUnlockedSubs = prev.unlocked_subjects_count || 3;
       const newUnlockedNbs = { ...prev.unlocked_notebooks_per_subject };
+      const chatMessagesToAdd: SubjectChatMessage[] = [];
 
-      // 1. AVALIAÇÃO QUINZENAL (A cada 15 dias):
+      // 1. MARCO INICIAL (7 DIAS):
+      const isInitialDue = daysElapsed >= 7 && !prev.last_initial_check;
+      if (isInitialDue) {
+        const sevenDaysMs = 7.5 * 24 * 3600 * 1000;
+        const initialRecords = learningRecords.filter((r) => {
+          const recDate = new Date(r.created_at).getTime();
+          return recDate - startDate.getTime() <= sevenDaysMs;
+        });
+
+        if (initialRecords.length > 0) {
+          const globalAvg =
+            initialRecords.reduce((sum, r) => sum + r.accuracy_percentage, 0) / initialRecords.length;
+
+          let targetSubs = 3;
+          if (globalAvg > 90) targetSubs = 6;
+          else if (globalAvg >= 80) targetSubs = 5;
+          else if (globalAvg >= 70) targetSubs = 4;
+          else targetSubs = 3;
+
+          newUnlockedSubs = Math.max(newUnlockedSubs, targetSubs);
+
+          // Cadernos por matéria nos primeiros 7 dias
+          catalogSubjects.forEach((sub) => {
+            const subRecs = initialRecords.filter((r) => r.subject_code === sub.code);
+            if (subRecs.length > 0) {
+              const subAvg = subRecs.reduce((sum, r) => sum + r.accuracy_percentage, 0) / subRecs.length;
+              const currentCap = newUnlockedNbs[sub.code] || 5;
+              let bonus = 0;
+              if (subAvg > 90) bonus = 10;
+              else if (subAvg > 80) bonus = 5;
+
+              if (bonus > 0) {
+                newUnlockedNbs[sub.code] = Math.min(30, currentCap + bonus);
+                chatMessagesToAdd.push({
+                  id: `msg-init-nb-${sub.code}-${Date.now()}`,
+                  user_id: userId || undefined,
+                  subject_code: sub.code,
+                  sender: 'mentor',
+                  sender_name: 'Mentor Cronos',
+                  message: `🎯 Marco Inicial (7 Dias): Seu aproveitamento em ${sub.name} foi de ${subAvg.toFixed(1)}%! Você conquistou +${bonus} cadernos sequenciais (Capacidade atual: ${newUnlockedNbs[sub.code]}/30 cadernos).`,
+                  type: 'auditoria',
+                  created_at: new Date().toISOString(),
+                });
+              }
+            }
+          });
+
+          newNotifications.unshift({
+            id: `notif-initial-7d-${Date.now()}`,
+            type: 'inicial_7d',
+            title: `🎯 Marco Inicial (7 Dias) Concluído!`,
+            message: `Desempenho Global de ${globalAvg.toFixed(1)}% nos 7 primeiros dias. Sua capacidade no ciclo foi dimensionada para ${newUnlockedSubs} matérias ativas!`,
+            reward_text: `${newUnlockedSubs} Matérias Ativas`,
+            created_at: new Date().toISOString(),
+            read: false,
+          });
+        }
+      }
+
+      // 2. MARCO QUINZENAL (15 DIAS APÓS ÚLTIMA ANÁLISE):
+      const lastBiweeklyRef = prev.last_biweekly_check
+        ? new Date(prev.last_biweekly_check)
+        : prev.last_initial_check
+        ? new Date(prev.last_initial_check)
+        : null;
+
       const isBiweeklyDue =
-        daysElapsed >= 15 &&
-        (!prev.last_biweekly_check ||
-          now.getTime() - new Date(prev.last_biweekly_check).getTime() >= 14 * 24 * 3600 * 1000);
+        Boolean(lastBiweeklyRef) &&
+        now.getTime() - lastBiweeklyRef!.getTime() >= 14 * 24 * 3600 * 1000;
 
       if (isBiweeklyDue) {
+        const windowStart = lastBiweeklyRef!.getTime();
+        const biweeklyRecords = learningRecords.filter(
+          (r) => new Date(r.created_at).getTime() >= windowStart
+        );
+
         catalogSubjects.forEach((sub) => {
-          const subRecords = learningRecords.filter((r) => r.subject_code === sub.code);
+          const subRecords = biweeklyRecords.filter((r) => r.subject_code === sub.code);
           if (subRecords.length > 0) {
             const avgAcc =
               subRecords.reduce((sum, r) => sum + r.accuracy_percentage, 0) / subRecords.length;
             const currentNbCap = newUnlockedNbs[sub.code] || 5;
+            let addNbs = 0;
+            if (avgAcc > 90) addNbs = 10;
+            else if (avgAcc >= 80) addNbs = 5;
 
-            if (avgAcc > 90) {
-              newUnlockedNbs[sub.code] = currentNbCap + 10;
+            if (addNbs > 0 && currentNbCap < 30) {
+              newUnlockedNbs[sub.code] = Math.min(30, currentNbCap + addNbs);
               newNotifications.unshift({
-                id: `notif-biweekly-10-${sub.code}-${Date.now()}`,
+                id: `notif-biweekly-${sub.code}-${Date.now()}`,
                 type: 'quinzenal_cadernos',
-                title: `🏆 Avaliação Quinzenal: +10 Cadernos em ${sub.name}!`,
-                message: `Desempenho excelente (${avgAcc.toFixed(1)}% no TEC). Você desbloqueou +10 cadernos nesta matéria!`,
+                title: `🏆 Avaliação Quinzenal: +${addNbs} Cadernos em ${sub.name}!`,
+                message: `Desempenho excelente (${avgAcc.toFixed(1)}% no TEC). Você desbloqueou +${addNbs} cadernos nesta matéria (Capacidade: ${newUnlockedNbs[sub.code]}/30)!`,
                 reward_text: `Capacidade de ${sub.code}: ${newUnlockedNbs[sub.code]} cadernos`,
                 created_at: new Date().toISOString(),
                 read: false,
               });
-            } else if (avgAcc >= 80) {
-              newUnlockedNbs[sub.code] = currentNbCap + 5;
-              newNotifications.unshift({
-                id: `notif-biweekly-5-${sub.code}-${Date.now()}`,
-                type: 'quinzenal_cadernos',
-                title: `🎯 Avaliação Quinzenal: +5 Cadernos em ${sub.name}!`,
-                message: `Desempenho sólido (${avgAcc.toFixed(1)}% no TEC). Você desbloqueou +5 cadernos nesta matéria!`,
-                reward_text: `Capacidade de ${sub.code}: ${newUnlockedNbs[sub.code]} cadernos`,
+
+              chatMessagesToAdd.push({
+                id: `msg-biweekly-${sub.code}-${Date.now()}`,
+                user_id: userId || undefined,
+                subject_code: sub.code,
+                sender: 'mentor',
+                sender_name: 'Mentor Cronos',
+                message: `🏆 Avaliação Quinzenal (15 Dias): Sua média na quinzena em ${sub.name} foi de ${avgAcc.toFixed(1)}%! Desbloqueamos +${addNbs} cadernos em sequência. Capacidade: ${newUnlockedNbs[sub.code]}/30 cadernos.`,
+                type: 'auditoria',
                 created_at: new Date().toISOString(),
-                read: false,
               });
             }
           }
         });
       }
 
-      // 2. AVALIAÇÃO MENSAL (A cada 30 dias):
+      // 3. MARCO MENSAL (30 DIAS / CONTÍNUO):
+      const lastMonthlyRef = prev.last_monthly_check
+        ? new Date(prev.last_monthly_check)
+        : prev.last_biweekly_check
+        ? new Date(prev.last_biweekly_check)
+        : null;
+
       const isMonthlyDue =
         daysElapsed >= 30 &&
         (!prev.last_monthly_check ||
-          now.getTime() - new Date(prev.last_monthly_check).getTime() >= 29 * 24 * 3600 * 1000);
+          (lastMonthlyRef && now.getTime() - lastMonthlyRef.getTime() >= 28 * 24 * 3600 * 1000));
 
-      if (isMonthlyDue && learningRecords.length > 0) {
+      if (isMonthlyDue) {
+        const monthStart = now.getTime() - 30 * 24 * 3600 * 1000;
+        const monthlyRecs = learningRecords.filter(
+          (r) => new Date(r.created_at).getTime() >= monthStart
+        );
+
+        let addedSubs = 0;
         const globalAvg =
-          learningRecords.reduce((sum, r) => sum + r.accuracy_percentage, 0) / learningRecords.length;
+          monthlyRecs.length > 0
+            ? monthlyRecs.reduce((sum, r) => sum + r.accuracy_percentage, 0) / monthlyRecs.length
+            : 0;
 
-        if (globalAvg > 90) {
-          newUnlockedSubs = Math.min(catalogSubjects.length, newUnlockedSubs + 2);
+        // Cenário 1: Expansão por Média Geral (>= 80% e ainda não completou 6 matérias)
+        if (globalAvg >= 80 && newUnlockedSubs < 6) {
+          addedSubs += 1;
+        }
+
+        // Cenário 2: Expansão por Limite de Carga (qualquer matéria atingiu o teto de 30 cadernos)
+        const hasReached30Limit = Object.values(newUnlockedNbs).some((cap) => cap >= 30);
+        if (hasReached30Limit && addedSubs < 2 && newUnlockedSubs + addedSubs < 6) {
+          addedSubs += 1;
+        }
+
+        if (addedSubs > 0) {
+          newUnlockedSubs = Math.min(6, newUnlockedSubs + addedSubs);
           newNotifications.unshift({
-            id: `notif-monthly-2-${Date.now()}`,
+            id: `notif-monthly-${Date.now()}`,
             type: 'mensal_materias',
-            title: `🌟 Avaliação Mensal: +2 Matérias Desbloqueadas!`,
-            message: `Desempenho Global de alta performance (${globalAvg.toFixed(1)}%). Seu ciclo agora permite até ${newUnlockedSubs} matérias!`,
-            reward_text: `Capacidade Global: ${newUnlockedSubs} matérias`,
-            created_at: new Date().toISOString(),
-            read: false,
-          });
-        } else if (globalAvg >= 80) {
-          newUnlockedSubs = Math.min(catalogSubjects.length, newUnlockedSubs + 1);
-          newNotifications.unshift({
-            id: `notif-monthly-1-${Date.now()}`,
-            type: 'mensal_materias',
-            title: `🚀 Avaliação Mensal: +1 Matéria Desbloqueada!`,
-            message: `Desempenho Global consistente (${globalAvg.toFixed(1)}%). Seu ciclo agora permite até ${newUnlockedSubs} matérias!`,
+            title: `🌟 Avaliação Mensal: +${addedSubs} ${addedSubs === 1 ? 'Matéria Desbloqueada' : 'Matérias Desbloqueadas'}!`,
+            message: `Desempenho Global consistente (${globalAvg.toFixed(1)}%). Seu ciclo agora permite até ${newUnlockedSubs} matérias simultâneas!`,
             reward_text: `Capacidade Global: ${newUnlockedSubs} matérias`,
             created_at: new Date().toISOString(),
             read: false,
@@ -2075,16 +2531,21 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      if (chatMessagesToAdd.length > 0) {
+        setSubjectChatMessages((prevMsgs) => [...chatMessagesToAdd, ...prevMsgs]);
+      }
+
       return {
         ...prev,
         unlocked_subjects_count: newUnlockedSubs,
         unlocked_notebooks_per_subject: newUnlockedNbs,
+        last_initial_check: isInitialDue ? now.toISOString() : prev.last_initial_check,
         last_biweekly_check: isBiweeklyDue ? now.toISOString() : prev.last_biweekly_check,
         last_monthly_check: isMonthlyDue ? now.toISOString() : prev.last_monthly_check,
         notifications: newNotifications,
       };
     });
-  }, [catalogSubjects, learningRecords]);
+  }, [catalogSubjects, learningRecords, userId]);
 
   const getSubjectRetention = useCallback(
     (subjectCode: string) => {
@@ -2652,6 +3113,11 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         checkEvolutionMilestones,
         markNotificationAsRead,
         clearAllNotifications,
+        getSubjectPhase,
+        // Diálogo do Mentor & Chat
+        subjectChatMessages,
+        sendSubjectChatMessage,
+        confirmTecAction,
       }}
     >
       {children}
