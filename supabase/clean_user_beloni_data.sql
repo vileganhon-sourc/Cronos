@@ -32,30 +32,48 @@ begin
       execute 'delete from public.learning_records where user_id = $1' using v_beloni_id;
     end if;
 
-    -- 5. Zera completamente os minutos estudados e progresso em cycle_subjects
+    -- 5. Zera completamente os minutos estudados, contadores e progresso em cycle_subjects
     update public.cycle_subjects 
     set studied_minutes = 0,
         questions_solved = 0,
         questions_correct = 0,
-        assigned_notebooks = '{}',
-        notes = jsonb_set(
-          case when notes is not null and notes != '' and notes like '{%' then notes::jsonb else '{}'::jsonb end,
-          '{assigned_notebooks}',
-          '[]'::jsonb
-        )::text
+        notes = case 
+          when notes is not null and notes != '' and notes like '{%' then 
+            (notes::jsonb || '{"assigned_notebooks": []}'::jsonb)::text
+          else notes 
+        end
     where user_id = v_beloni_id;
 
-    -- 6. Zera qualquer progresso nos cadernos do usuário
-    update public.cycle_notebooks
-    set questions_solved = 0,
-        questions_correct = 0,
-        is_completed = false
-    where user_id = v_beloni_id;
+    -- 5.1 Se a coluna assigned_notebooks existir fisicamente na tabela, zera também
+    if exists (
+      select 1 from information_schema.columns 
+      where table_schema = 'public' and table_name = 'cycle_subjects' and column_name = 'assigned_notebooks'
+    ) then
+      execute 'update public.cycle_subjects set assigned_notebooks = ''{}'' where user_id = $1' using v_beloni_id;
+    end if;
 
-    -- 7. Reseta o ciclo para o Ciclo 1 ativo
-    update public.user_cycle_settings
-    set updated_at = now()
-    where user_id = v_beloni_id;
+    -- 6. Zera qualquer progresso nos cadernos do usuário (se a tabela existir)
+    if exists (
+      select 1 from information_schema.tables 
+      where table_schema = 'public' and table_name = 'cycle_notebooks'
+    ) then
+      execute 'update public.cycle_notebooks set questions_solved = 0, questions_correct = 0, is_completed = false where user_id = $1' using v_beloni_id;
+    end if;
+
+    -- 7. Reseta o ponteiro do ciclo do usuário para o início (primeira matéria do ciclo)
+    if exists (
+      select 1 from information_schema.tables 
+      where table_schema = 'public' and table_name = 'user_cycle_settings'
+    ) then
+      update public.user_cycle_settings
+      set current_subject_pointer_id = (
+            select id from public.cycle_subjects 
+            where user_id = v_beloni_id 
+            order by display_order asc limit 1
+          ),
+          updated_at = now()
+      where user_id = v_beloni_id;
+    end if;
 
     raise notice 'Usuário beloniaraujo@gmail.com (UUID: %) esterilizado com sucesso!', v_beloni_id;
   else
