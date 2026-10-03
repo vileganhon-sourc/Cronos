@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { INITIAL_NOTEBOOKS, NotebookItem } from '@/data/initialNotebooks';
 import {
   CycleSubject,
@@ -286,6 +286,17 @@ export const clearGlobalLegacyStorage = () => {
   } catch {}
 };
 
+export const clearUserStorage = (uid?: string | null) => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (uid) {
+      const keys = getStorageKeys(uid);
+      Object.values(keys).forEach((k) => localStorage.removeItem(k));
+    }
+    clearGlobalLegacyStorage();
+  } catch {}
+};
+
 export const resolveSubjectCode = (name?: string, order?: number, existingCode?: string): string => {
   if (existingCode && existingCode !== 'MAT') return existingCode.toUpperCase();
   if (!name) return 'MAT';
@@ -309,6 +320,7 @@ export const resolveSubjectCode = (name?: string, order?: number, existingCode?:
 export function StudyProvider({ children }: { children: React.ReactNode }) {
   const supabase = useMemo(() => createClient(), []);
   const [userId, setUserId] = useState<string | null>(null);
+  const loadedUserIdRef = useRef<string | null>(null);
 
   const [catalogSubjects, setCatalogSubjects] = useState<CatalogSubject[]>(INITIAL_CATALOG_SUBJECTS);
   const [catalogNotebooks, setCatalogNotebooks] = useState<NotebookItem[]>(INITIAL_NOTEBOOKS);
@@ -320,6 +332,18 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [learningRecords, setLearningRecords] = useState<LearningRecord[]>([]);
   const [evolutionState, setEvolutionState] = useState<EvolutionState>(INITIAL_EVOLUTION_STATE);
   const [isHydrated, setIsHydrated] = useState(false);
+
+  const resetToVirginState = useCallback(() => {
+    loadedUserIdRef.current = null;
+    setQuestionRecords([]);
+    setLearningRecords([]);
+    setCycles(INITIAL_CYCLES_STATE);
+    setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
+    setCatalogNotebooks(INITIAL_NOTEBOOKS);
+    setActiveStudyCycleNumberState(1);
+    setStudyModeState('evolucao');
+    setEvolutionState(INITIAL_EVOLUTION_STATE);
+  }, []);
 
   const isUUID = useCallback((str?: string | null) => {
     return Boolean(str && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
@@ -510,20 +534,20 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             const effectiveBlocks = Math.max(1, Math.round(effectiveTotalMins / effectiveBlockMins));
 
             const isDatabaseClean = dbStudied === 0 && sessStudied === 0;
-            const finalStudied = isDatabaseClean ? 0 : Math.max(dbStudied, sessStudied, localStudied);
+            const finalStudied = isDatabaseClean ? 0 : Math.max(dbStudied, sessStudied);
 
-            let assignedNotebooks = isDatabaseClean ? [] : (s.assigned_notebooks || meta.assigned_notebooks || []);
-            if (!isDatabaseClean && assignedNotebooks.length === 0 && localAssignments.length > 0) {
-              assignedNotebooks = localAssignments;
-            }
+            const assignedNotebooks = isDatabaseClean
+              ? []
+              : (s.assigned_notebooks && s.assigned_notebooks.length > 0
+                ? s.assigned_notebooks
+                : (meta.assigned_notebooks || []));
 
             const localCatSub = localSubjectsCache.find((cs) => cs.code?.toUpperCase() === code.toUpperCase());
             const finalName = localCatSub?.name || s.name;
 
-            const selectedNotebookIds =
-              s.selected_notebook_ids ||
-              meta.selected_notebook_ids ||
-              localSelectedNotebooks;
+            const selectedNotebookIds = isDatabaseClean
+              ? undefined
+              : (s.selected_notebook_ids || meta.selected_notebook_ids);
 
             return {
               id: s.id,
@@ -574,7 +598,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      // 2. Carrega histórico de questões exclusivo do usuário logado
+      // 2. Carrega histórico de questões e controle de aprendizado exclusivo do usuário logado
       if (dbQuestions && dbQuestions.length > 0) {
         const cleanDbQuestions = dbQuestions.filter(
           (q) =>
@@ -583,18 +607,59 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         );
         setQuestionRecords(cleanDbQuestions);
 
+        // Reconstrói learningRecords do Supabase (zero leak e 100% persistente na nuvem)
+        const reconstructedLearnings: LearningRecord[] = cleanDbQuestions
+          .filter((q) => q.notes && q.notes.includes('"type":"learning_record"'))
+          .map((q) => {
+            let meta: any = {};
+            try {
+              meta = JSON.parse(q.notes || '{}');
+            } catch {}
+            return {
+              id: q.id,
+              user_id: q.user_id,
+              cycle_number: q.cycle_number,
+              subject_code: q.subject_code,
+              subject_name: q.subject_name,
+              notebook_id: q.notebook_id || '',
+              notebook_name: q.notebook_name || '',
+              pass_number: meta.pass_number || 1,
+              accuracy_percentage: meta.accuracy_percentage ?? (q.solved > 0 ? Math.round((q.correct / q.solved) * 100) : 0),
+              feedback_message: meta.feedback_message || '',
+              status_at_time: meta.status_at_time || 'em_estudo',
+              notes: q.notes,
+              created_at: q.created_at,
+            };
+          });
+
+        if (reconstructedLearnings.length > 0) {
+          setLearningRecords(reconstructedLearnings);
+        } else {
+          try {
+            const savedLearning = localStorage.getItem(userStorage.LEARNING_RECORDS);
+            if (savedLearning) {
+              const parsed = JSON.parse(savedLearning);
+              if (Array.isArray(parsed)) setLearningRecords(parsed);
+            }
+          } catch {}
+        }
+
         setCatalogNotebooks((prev) =>
           prev.map((nb) => {
             const nbRecords = cleanDbQuestions.filter((q) => q.notebook_id === nb.id);
-            if (nbRecords.length > 0) {
+            const latestLearning = reconstructedLearnings.find((l) => l.notebook_id === nb.id);
+            if (nbRecords.length > 0 || latestLearning) {
               const solved = nbRecords.reduce((sum, q) => sum + (q.solved || 0), 0);
               const correct = nbRecords.reduce((sum, q) => sum + (q.correct || 0), 0);
-              const isCompleted = nb.questions_count > 0 && solved >= nb.questions_count;
+              const isCompleted = (nb.questions_count > 0 && solved >= nb.questions_count) || (latestLearning ? latestLearning.accuracy_percentage >= 90 : false);
               return {
                 ...nb,
                 questions_solved: solved,
                 questions_correct: correct,
                 is_completed: isCompleted || Boolean(nb.is_completed),
+                accuracy_percentage: latestLearning ? latestLearning.accuracy_percentage : nb.accuracy_percentage,
+                learning_status: latestLearning ? latestLearning.status_at_time : nb.learning_status,
+                pass_count: latestLearning ? latestLearning.pass_number : nb.pass_count,
               };
             }
             return {
@@ -607,6 +672,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         );
       } else {
         setQuestionRecords([]);
+        setLearningRecords([]);
         setCatalogNotebooks((prev) =>
           prev.map((nb) => ({
             ...nb,
@@ -630,14 +696,6 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       } catch {}
 
       try {
-        const savedLearning = localStorage.getItem(userStorage.LEARNING_RECORDS);
-        if (savedLearning) {
-          const parsed = JSON.parse(savedLearning);
-          if (Array.isArray(parsed)) setLearningRecords(parsed);
-        }
-      } catch {}
-
-      try {
         const savedEvo = localStorage.getItem(userStorage.EVOLUTION_STATE);
         if (savedEvo) {
           const parsed = JSON.parse(savedEvo);
@@ -649,6 +707,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           }
         }
       } catch {}
+
+      // Marca o carregamento como concluído estritamente para este usuário
+      loadedUserIdRef.current = uid;
     } catch (err) {
       console.error('Falha ao carregar dados do Supabase:', err);
     }
@@ -658,35 +719,29 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (user) {
+        if (loadedUserIdRef.current && loadedUserIdRef.current !== user.id) {
+          resetToVirginState();
+        }
         setUserId(user.id);
         loadUserDataFromSupabase(user.id);
       } else {
         setUserId(null);
-        setQuestionRecords([]);
-        setLearningRecords([]);
-        setCycles(INITIAL_CYCLES_STATE);
-        setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
-        setCatalogNotebooks(INITIAL_NOTEBOOKS);
-        setStudyModeState('evolucao');
-        setEvolutionState(INITIAL_EVOLUTION_STATE);
+        resetToVirginState();
+        clearGlobalLegacyStorage();
       }
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       const uid = session?.user?.id || null;
-      setUserId(uid);
       if (uid) {
+        if (loadedUserIdRef.current && loadedUserIdRef.current !== uid) {
+          resetToVirginState();
+        }
+        setUserId(uid);
         loadUserDataFromSupabase(uid);
       } else {
-        // Reset completo do estado quando o usuário desloga
-        setQuestionRecords([]);
-        setLearningRecords([]);
-        setCycles(INITIAL_CYCLES_STATE);
-        setCatalogSubjects(INITIAL_CATALOG_SUBJECTS);
-        setCatalogNotebooks(INITIAL_NOTEBOOKS);
-        setActiveStudyCycleNumberState(1);
-        setStudyModeState('evolucao');
-        setEvolutionState(INITIAL_EVOLUTION_STATE);
+        setUserId(null);
+        resetToVirginState();
         clearGlobalLegacyStorage();
       }
     });
@@ -694,7 +749,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     return () => {
       subscription.unsubscribe();
     };
-  }, [supabase, loadUserDataFromSupabase]);
+  }, [supabase, loadUserDataFromSupabase, resetToVirginState]);
 
   // Limpa storage legado global na inicialização
   useEffect(() => {
@@ -721,8 +776,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   }, [userId]);
 
   // Salva no localStorage quando alterado, estritamente no namespace do usuário logado
+  // e APENAS após os dados exclusivos daquele usuário terem sido carregados do Supabase!
   useEffect(() => {
-    if (!isHydrated || !userId) return;
+    if (!isHydrated || !userId || loadedUserIdRef.current !== userId) return;
     const userStorage = getStorageKeys(userId);
     try {
       localStorage.setItem(userStorage.SUBJECTS, JSON.stringify(catalogSubjects));
@@ -1434,9 +1490,10 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addQuestionRecord = (record: Omit<QuestionRecord, 'id' | 'created_at'>) => {
+    const newId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `qr-${Date.now()}`;
     const newRecord: QuestionRecord = {
       ...record,
-      id: `qr-${Date.now()}`,
+      id: newId,
       created_at: new Date().toISOString(),
     };
 
@@ -1466,6 +1523,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       supabase
         .from('question_records')
         .insert({
+          id: newId,
           user_id: userId,
           cycle_number: record.cycle_number,
           subject_id: record.subject_id,
@@ -1477,7 +1535,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           correct: record.correct,
           notes: record.notes || null,
         })
-        .then();
+        .then(({ error }) => {
+          if (error) console.warn('Erro ao persistir question_records:', error);
+        });
 
       if (isUUID(record.subject_id)) {
         const sub = activeCycleSubjects.find((s) => s.id === record.subject_id);
@@ -1802,8 +1862,12 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       });
 
       // 3. Registra histórico de aprendizado
+      const learningRecordId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `lr-${Date.now()}`;
+      const solvedCount = targetNb?.questions_count || 100;
+      const correctCount = Math.min(solvedCount, Math.max(0, Math.round((solvedCount * accuracy) / 100)));
+
       const newRecord: LearningRecord = {
-        id: `lr-${Date.now()}`,
+        id: learningRecordId,
         user_id: userId || undefined,
         cycle_number: cycleNumber,
         subject_code: code,
@@ -1815,10 +1879,73 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         previous_accuracy: prevAccuracy,
         feedback_message: feedback,
         status_at_time: nextStatus,
+        notes: JSON.stringify({
+          type: 'learning_record',
+          pass_number: currentPass,
+          accuracy_percentage: accuracy,
+          feedback_message: feedback,
+          status_at_time: nextStatus,
+          stage_label: stageLabel,
+        }),
         created_at: new Date().toISOString(),
       };
 
       setLearningRecords((prev) => [newRecord, ...prev]);
+
+      // PERSISTÊNCIA NATIVA NO SUPABASE
+      if (userId) {
+        const activeSub = activeCycleSubjects.find((s) => s.code?.toUpperCase() === code || s.name.includes(code));
+        const subId = activeSub?.id || `sub-${code}`;
+
+        supabase
+          .from('question_records')
+          .insert({
+            id: learningRecordId,
+            user_id: userId,
+            cycle_number: cycleNumber,
+            subject_id: subId,
+            subject_code: code,
+            subject_name: subName,
+            notebook_id: notebookId,
+            notebook_name: nbName,
+            solved: solvedCount,
+            correct: correctCount,
+            notes: JSON.stringify({
+              type: 'learning_record',
+              pass_number: currentPass,
+              accuracy_percentage: accuracy,
+              feedback_message: feedback,
+              status_at_time: nextStatus,
+              stage_label: stageLabel,
+            }),
+          })
+          .then(({ error }) => {
+            if (error) {
+              console.warn('Erro ao salvar no question_records do Supabase:', error);
+            }
+          });
+
+        // Tenta também gravar na tabela learning_records se existir
+        supabase
+          .from('learning_records')
+          .insert({
+            id: learningRecordId,
+            user_id: userId,
+            cycle_number: cycleNumber,
+            subject_code: code,
+            subject_name: subName,
+            notebook_id: notebookId,
+            notebook_name: nbName,
+            pass_number: currentPass,
+            accuracy_percentage: accuracy,
+            feedback_message: feedback,
+            status_at_time: nextStatus,
+          })
+          .then(
+            () => {},
+            () => {}
+          );
+      }
 
       return {
         feedback,
@@ -1827,11 +1954,24 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         generatedMergedNotebook,
       };
     },
-    [catalogSubjects, catalogNotebooks, userId]
+    [catalogSubjects, catalogNotebooks, activeCycleSubjects, userId, supabase]
   );
 
   const deleteLearningRecord = (id: string) => {
-    setLearningRecords((prev) => prev.filter((r) => r.id !== id));
+    setLearningRecords((prev) => {
+      const updated = prev.filter((r) => r.id !== id);
+      if (userId) {
+        try {
+          const userStorage = getStorageKeys(userId);
+          localStorage.setItem(userStorage.LEARNING_RECORDS, JSON.stringify(updated));
+        } catch {}
+        if (isUUID(id)) {
+          supabase.from('question_records').delete().eq('id', id).then();
+          supabase.from('learning_records').delete().eq('id', id).then();
+        }
+      }
+      return updated;
+    });
   };
 
   const markNotificationAsRead = (id: string) => {
