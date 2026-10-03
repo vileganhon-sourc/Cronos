@@ -92,17 +92,7 @@ export const INITIAL_EVOLUTION_STATE: EvolutionState = {
     DPPM: 'bereano',
     IN: 'bereano',
   },
-  notifications: [
-    {
-      id: 'notif-welcome',
-      type: 'inicial_7d',
-      title: '🧬 Bem-vindo ao Controle de Aprendizado!',
-      message: 'Você iniciou com 3 matérias e 5 cadernos sequenciais liberados. Realize as baterias de questões para desbravar a fase Bereano e desbloquear novas matérias e cadernos a cada 7, 15 e 30 dias!',
-      reward_text: '3 Matérias e 5 Cadernos liberados',
-      created_at: new Date().toISOString(),
-      read: false,
-    },
-  ],
+  notifications: [],
   study_mode: 'evolucao',
   exam_date: null,
   exam_target_name: 'Concurso Alvo',

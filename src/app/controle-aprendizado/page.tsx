@@ -127,6 +127,12 @@ export default function ControleAprendizadoPage() {
     return catalogNotebooks.filter((nb) => nb.learning_status === 'refazer_erros').length;
   }, [catalogNotebooks]);
 
+  const visibleNotifications = useMemo(() => {
+    return evolutionState.notifications.filter(
+      (n) => n.id !== 'notif-welcome' && !n.title.toLowerCase().includes('modo evolução')
+    );
+  }, [evolutionState.notifications]);
+
   const handleSaveExamConfig = (e: React.FormEvent) => {
     e.preventDefault();
     const parsedGoal = parseInt(dailyGoalInput, 10);
@@ -394,84 +400,68 @@ export default function ControleAprendizadoPage() {
                 <GraduationCap className="h-6 w-6 text-white" />
               </div>
               <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-xl sm:text-2xl font-black text-white tracking-wide">
-                    Controle de Aprendizado
-                  </h1>
-                  <span className="rounded-full border border-primary/40 bg-primary/20 px-2.5 py-0.5 text-[11px] font-bold text-primary-light">
-                    Integração TEC Concursos
-                  </span>
-                </div>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl">
-                  Gerencie passagens dinâmicas (1ª, 2ª, 3ª... até a maestria), correção de erros e fusão inteligente de cadernos em Stand By com persistência em nuvem.
+                <h1 className="text-xl sm:text-2xl font-black text-white tracking-wide">
+                  Controle de Aprendizado
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-300 mt-1.5 max-w-2xl leading-relaxed">
+                  {studyMode === 'evolucao' ? (
+                    <>
+                      Você iniciou com <span className="text-amber-400 font-semibold">3 matérias</span> e <span className="text-amber-400 font-semibold">5 cadernos</span> disponíveis por disciplina. Realize as baterias de questões para desbloquear novas matérias e cadernos a cada 15 e 30 dias!
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-orange-400 font-bold">Reta Final ativa:</span> Todas as matérias e os <span className="text-orange-400 font-semibold">30 cadernos</span> estão liberados sem travas temporais. Foco absoluto em resolução massiva e eliminação de erros!
+                    </>
+                  )}
                 </p>
               </div>
             </div>
 
-            {/* Alternador de Modo de Estudo */}
-            <div className="flex items-center gap-1 bg-background-card border border-border p-1 rounded-xl self-start lg:self-center shrink-0">
-              <button
-                type="button"
-                onClick={() => setStudyMode('evolucao')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                  studyMode === 'evolucao'
-                    ? 'bg-amber-500 text-slate-950 font-bold shadow-[0_0_10px_rgba(245,158,11,0.4)]'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Sparkles className={`h-3.5 w-3.5 ${studyMode === 'evolucao' ? 'text-slate-950' : 'text-amber-400/80'}`} />
-                <span>Modo Evolução</span>
-              </button>
+            {/* Alternador de Modo de Estudo e Ação da Reta Final */}
+            <div className="flex items-center gap-2 self-start lg:self-center shrink-0 flex-wrap">
+              {studyMode === 'pos_edital' && (
+                <button
+                  type="button"
+                  onClick={() => setIsExamModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/40 px-3 py-1.5 text-xs font-bold text-orange-300 transition shadow-sm shrink-0"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-orange-400" />
+                  <span>{evolutionState.exam_date ? 'Ajustar Concurso' : 'Definir Data da Prova'}</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => setStudyMode('pos_edital')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                  studyMode === 'pos_edital'
-                    ? 'bg-amber-500 text-slate-950 font-bold shadow-[0_0_10px_rgba(245,158,11,0.4)]'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Flame className={`h-3.5 w-3.5 ${studyMode === 'pos_edital' ? 'text-slate-950' : 'text-orange-400/80'}`} />
-                <span>Modo Pós-Edital</span>
-              </button>
+              <div className="flex items-center gap-1 bg-background-card border border-border p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setStudyMode('evolucao')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    studyMode === 'evolucao'
+                      ? 'bg-amber-500 text-slate-950 font-bold shadow-[0_0_10px_rgba(245,158,11,0.4)]'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Sparkles className={`h-3.5 w-3.5 ${studyMode === 'evolucao' ? 'text-slate-950' : 'text-amber-400/80'}`} />
+                  <span>Modo Evolução</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStudyMode('pos_edital')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    studyMode === 'pos_edital'
+                      ? 'bg-amber-500 text-slate-950 font-bold shadow-[0_0_10px_rgba(245,158,11,0.4)]'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Flame className={`h-3.5 w-3.5 ${studyMode === 'pos_edital' ? 'text-slate-950' : 'text-orange-400/80'}`} />
+                  <span>Modo Pós-Edital</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Banner Dinâmico Modo Pós-Edital */}
-          {studyMode === 'pos_edital' && (
-            <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-orange-500/30 bg-orange-500/10 p-3.5 sm:p-4 shadow-lg shadow-orange-500/5">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-orange-500/20 p-2 text-orange-400 shrink-0">
-                  <Flame className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-white text-xs sm:text-sm">
-                      Modo Pós-Edital Ativo {evolutionState.exam_target_name ? `• ${evolutionState.exam_target_name}` : ''}
-                    </span>
-                    <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-[10px] font-black text-orange-400 uppercase tracking-wider">
-                      Reta Final
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-300 mt-0.5">
-                    Travas de carência temporal desativadas. Todos os 30 cadernos e matérias estão liberados para sprint de questões e eliminação de erros!
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsExamModalOpen(true)}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition shadow-md shadow-amber-500/30 shrink-0"
-              >
-                <Calendar className="h-3.5 w-3.5" />
-                <span>{evolutionState.exam_date ? 'Ajustar Concurso' : 'Definir Data da Prova'}</span>
-              </button>
-            </div>
-          )}
-
           {/* Notificações do Modo de Estudo */}
-          {evolutionState.notifications.length > 0 && (
+          {visibleNotifications.length > 0 && (
             <div className="mt-5 border-t border-border/60 pt-4 space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
@@ -491,7 +481,7 @@ export default function ControleAprendizadoPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {evolutionState.notifications.slice(0, 4).map((n) => (
+                {visibleNotifications.slice(0, 4).map((n) => (
                   <div
                     key={n.id}
                     className="flex items-start justify-between gap-2.5 rounded-xl border border-primary/30 bg-primary/10 p-3 text-xs"
