@@ -22,6 +22,10 @@ create table if not exists public.user_evolution_state (
   last_biweekly_check timestamptz,
   last_monthly_check timestamptz,
   notifications jsonb not null default '[]'::jsonb,
+  study_mode text default 'evolucao' check (study_mode in ('evolucao', 'pos_edital')),
+  exam_date timestamptz,
+  exam_target_name text default 'Concurso Alvo',
+  daily_questions_goal int default 60,
   updated_at timestamptz not null default now()
 );
 

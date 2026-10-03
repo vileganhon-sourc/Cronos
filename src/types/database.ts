@@ -160,5 +160,11 @@ export interface EvolutionState {
   last_biweekly_check?: string; // Marco Quinzenal (15 dias)
   last_monthly_check?: string; // Marco Mensal (30 dias)
   notifications: EvolutionNotification[];
+  // Campos de Reta Final (Modo Pós-Edital)
+  study_mode?: StudyMode; // 'evolucao' | 'pos_edital'
+  exam_date?: string | null; // Data do concurso (ISO string ou YYYY-MM-DD)
+  exam_target_name?: string; // Nome do concurso/cargo (ex: 'PC-SP Escrivão')
+  daily_questions_goal?: number; // Meta diária de questões (padrão 60)
 }
+
 

@@ -38,6 +38,7 @@ import {
   Unlock,
   Shield,
   MessageSquareText,
+  Calendar,
 } from 'lucide-react';
 
 export default function ControleAprendizadoPage() {
@@ -60,6 +61,8 @@ export default function ControleAprendizadoPage() {
     clearAllNotifications,
     checkEvolutionMilestones,
     getSubjectPhase,
+    updateExamDetails,
+    questionRecords,
     subjectChatMessages,
     sendSubjectChatMessage,
     confirmTecAction,
@@ -69,6 +72,71 @@ export default function ControleAprendizadoPage() {
   useEffect(() => {
     checkEvolutionMilestones();
   }, [checkEvolutionMilestones]);
+
+  // Modal e Estados de Reta Final (Modo Pós-Edital)
+  const [isExamModalOpen, setIsExamModalOpen] = useState(false);
+  const [examDateInput, setExamDateInput] = useState(
+    evolutionState.exam_date ? evolutionState.exam_date.slice(0, 10) : ''
+  );
+  const [examTargetInput, setExamTargetInput] = useState(
+    evolutionState.exam_target_name || 'Concurso Alvo'
+  );
+  const [dailyGoalInput, setDailyGoalInput] = useState(
+    String(evolutionState.daily_questions_goal || 60)
+  );
+
+  useEffect(() => {
+    if (evolutionState.exam_date) {
+      setExamDateInput(evolutionState.exam_date.slice(0, 10));
+    }
+    if (evolutionState.exam_target_name) {
+      setExamTargetInput(evolutionState.exam_target_name);
+    }
+    if (evolutionState.daily_questions_goal) {
+      setDailyGoalInput(String(evolutionState.daily_questions_goal));
+    }
+  }, [evolutionState.exam_date, evolutionState.exam_target_name, evolutionState.daily_questions_goal]);
+
+  const examCountdown = useMemo(() => {
+    if (!evolutionState.exam_date) return null;
+    const examDate = new Date(evolutionState.exam_date);
+    const now = new Date();
+    examDate.setHours(0, 0, 0, 0);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diffTime = examDate.getTime() - today.getTime();
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    return {
+      days: diffDays,
+      isExpired: diffDays < 0,
+      formattedDate: new Date(evolutionState.exam_date).toLocaleDateString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      }),
+    };
+  }, [evolutionState.exam_date]);
+
+  const questionsSolvedToday = useMemo(() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    return questionRecords
+      .filter((r) => r.created_at?.slice(0, 10) === todayStr)
+      .reduce((sum, r) => sum + (r.solved || 0), 0);
+  }, [questionRecords]);
+
+  const refazerErrosCount = useMemo(() => {
+    return catalogNotebooks.filter((nb) => nb.learning_status === 'refazer_erros').length;
+  }, [catalogNotebooks]);
+
+  const handleSaveExamConfig = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedGoal = parseInt(dailyGoalInput, 10);
+    updateExamDetails(
+      examDateInput ? new Date(`${examDateInput}T12:00:00Z`).toISOString() : null,
+      examTargetInput.trim() || 'Concurso Alvo',
+      Number.isFinite(parsedGoal) && parsedGoal > 0 ? parsedGoal : 60
+    );
+    setIsExamModalOpen(false);
+  };
 
   // Estados do formulário de lançamento
   const [selectedSubjectCode, setSelectedSubjectCode] = useState<string>(
@@ -119,8 +187,9 @@ export default function ControleAprendizadoPage() {
   const activePhaseConfig = PHASE_CONFIG[activePhase] || PHASE_CONFIG.bereano;
 
   const activeUnlockedNotebooksCap = useMemo(() => {
+    if (studyMode === 'pos_edital') return 30;
     return evolutionState.unlocked_notebooks_per_subject?.[selectedSubjectCode] || 5;
-  }, [evolutionState.unlocked_notebooks_per_subject, selectedSubjectCode]);
+  }, [evolutionState.unlocked_notebooks_per_subject, selectedSubjectCode, studyMode]);
 
   // Linha do tempo dos marcos temporais (7, 15 e 30 dias)
   const auditTimeline = useMemo(() => {
@@ -340,42 +409,78 @@ export default function ControleAprendizadoPage() {
             </div>
 
             {/* Alternador de Modo de Estudo */}
-            <div className="flex items-center gap-2 rounded-2xl border border-border/80 bg-background/60 p-1.5 self-start lg:self-center shrink-0">
+            <div className="flex items-center gap-1 bg-background-card border border-border p-1 rounded-xl self-start lg:self-center shrink-0">
               <button
                 type="button"
                 onClick={() => setStudyMode('evolucao')}
-                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                   studyMode === 'evolucao'
-                    ? 'bg-gradient-to-r from-primary to-indigo-600 text-white shadow-md shadow-primary/30 ring-1 ring-primary-light'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-amber-500 text-slate-950 font-bold shadow-[0_0_10px_rgba(245,158,11,0.4)]'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
-                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                <Sparkles className={`h-3.5 w-3.5 ${studyMode === 'evolucao' ? 'text-slate-950' : 'text-amber-400/80'}`} />
                 <span>Modo Evolução</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setStudyMode('pos_edital')}
-                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                   studyMode === 'pos_edital'
-                    ? 'bg-primary text-white shadow-md shadow-primary/30 ring-1 ring-primary-light'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-amber-500 text-slate-950 font-bold shadow-[0_0_10px_rgba(245,158,11,0.4)]'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
-                <Flame className="h-3.5 w-3.5 text-orange-400" />
+                <Flame className={`h-3.5 w-3.5 ${studyMode === 'pos_edital' ? 'text-slate-950' : 'text-orange-400/80'}`} />
                 <span>Modo Pós-Edital</span>
               </button>
             </div>
           </div>
 
-          {/* Notificações do Modo Evolução */}
+          {/* Banner Dinâmico Modo Pós-Edital */}
+          {studyMode === 'pos_edital' && (
+            <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-orange-500/30 bg-orange-500/10 p-3.5 sm:p-4 shadow-lg shadow-orange-500/5">
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl bg-orange-500/20 p-2 text-orange-400 shrink-0">
+                  <Flame className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-white text-xs sm:text-sm">
+                      Modo Pós-Edital Ativo {evolutionState.exam_target_name ? `• ${evolutionState.exam_target_name}` : ''}
+                    </span>
+                    <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-[10px] font-black text-orange-400 uppercase tracking-wider">
+                      Reta Final
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    Travas de carência temporal desativadas. Todos os 30 cadernos e matérias estão liberados para sprint de questões e eliminação de erros!
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsExamModalOpen(true)}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition shadow-md shadow-amber-500/30 shrink-0"
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                <span>{evolutionState.exam_date ? 'Ajustar Concurso' : 'Definir Data da Prova'}</span>
+              </button>
+            </div>
+          )}
+
+          {/* Notificações do Modo de Estudo */}
           {evolutionState.notifications.length > 0 && (
             <div className="mt-5 border-t border-border/60 pt-4 space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
                   <Bell className="h-3.5 w-3.5" />
-                  <span>Conquistas e Alertas de Evolução</span>
+                  <span>
+                    {studyMode === 'pos_edital'
+                      ? 'Conquistas e Alertas da Reta Final'
+                      : 'Conquistas e Alertas de Evolução'}
+                  </span>
                 </div>
                 <button
                   onClick={clearAllNotifications}
@@ -412,78 +517,212 @@ export default function ControleAprendizadoPage() {
             </div>
           )}
 
-          {/* Barra de Marcos de Evolução Metodológica */}
-          <div className="mt-5 border-t border-border/60 pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {/* Marco 1: 7 Dias (Marco Inicial) */}
-            <div className="rounded-2xl border border-border/80 bg-background/50 p-3 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
-                  <Target className="h-3.5 w-3.5" />
-                  <span>Marco Inicial (7 Dias)</span>
-                </span>
-                <span
-                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                    auditTimeline.initialDone
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-amber-500/20 text-amber-300'
-                  }`}
-                >
-                  {auditTimeline.initialDone ? 'Concluído' : `${auditTimeline.initialDaysLeft}d restantes`}
-                </span>
+          {/* Barra Dinâmica: Marcos de Pré-Edital vs Reta Final */}
+          {studyMode === 'evolucao' ? (
+            <div className="mt-5 border-t border-border/60 pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {/* Marco 1: 7 Dias (Marco Inicial) */}
+              <div className="rounded-2xl border border-border/80 bg-background/50 p-3 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+                    <Target className="h-3.5 w-3.5" />
+                    <span>Marco Inicial (7 Dias)</span>
+                  </span>
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                      auditTimeline.initialDone
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-amber-500/20 text-amber-300'
+                    }`}
+                  >
+                    {auditTimeline.initialDone ? 'Concluído' : `${auditTimeline.initialDaysLeft}d restantes`}
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Auditoria Geral: Redimensiona ciclo para 3, 4, 5 ou 6 matérias e adiciona até +10 cadernos.
+                </p>
               </div>
-              <p className="text-[10px] text-slate-400">
-                Auditoria Geral: Redimensiona ciclo para 3, 4, 5 ou 6 matérias e adiciona até +10 cadernos.
-              </p>
-            </div>
 
-            {/* Marco 2: 15 Dias (Quinzenal) */}
-            <div className="rounded-2xl border border-border/80 bg-background/50 p-3 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-blue-300 flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5" />
-                  <span>Marco Quinzenal (15d)</span>
-                </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300">
-                  {auditTimeline.biweeklyDaysLeft}d p/ análise
-                </span>
+              {/* Marco 2: 15 Dias (Quinzenal) */}
+              <div className="rounded-2xl border border-border/80 bg-background/50 p-3 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-blue-300 flex items-center gap-1.5">
+                    <Clock className="h-3.5 w-3.5" />
+                    <span>Marco Quinzenal (15d)</span>
+                  </span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300">
+                    {auditTimeline.biweeklyDaysLeft}d p/ análise
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Foco em cadernos: &gt;80% (+5 cad) ou &gt;90% (+10 cad) por disciplina na quinzena (teto 30).
+                </p>
               </div>
-              <p className="text-[10px] text-slate-400">
-                Foco em cadernos: &gt;80% (+5 cad) ou &gt;90% (+10 cad) por disciplina na quinzena (teto 30).
-              </p>
-            </div>
 
-            {/* Marco 3: 30 Dias (Mensal) */}
-            <div className="rounded-2xl border border-border/80 bg-background/50 p-3 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-purple-300 flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Marco Mensal (30d)</span>
-                </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300">
-                  {auditTimeline.monthlyDaysLeft}d p/ expansão
-                </span>
+              {/* Marco 3: 30 Dias (Mensal) */}
+              <div className="rounded-2xl border border-border/80 bg-background/50 p-3 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-purple-300 flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Marco Mensal (30d)</span>
+                  </span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300">
+                    {auditTimeline.monthlyDaysLeft}d p/ expansão
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Expansão estrutural: até +2 matérias no ciclo por média &ge;80% e teto de cadernos (máx 6).
+                </p>
               </div>
-              <p className="text-[10px] text-slate-400">
-                Expansão estrutural: até +2 matérias no ciclo por média &ge;80% e teto de cadernos (máx 6).
-              </p>
-            </div>
 
-            {/* Marco 4: Autonomia do Aluno (Opção B) */}
-            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
-                  <Shield className="h-3.5 w-3.5" />
-                  <span>Autonomia do Aluno</span>
-                </span>
-                <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                  {auditTimeline.unlockedSubjects} de 6 vagas
-                </span>
+              {/* Marco 4: Autonomia do Aluno (Opção B) */}
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
+                    <Shield className="h-3.5 w-3.5" />
+                    <span>Autonomia do Aluno</span>
+                  </span>
+                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                    {auditTimeline.unlockedSubjects} de 6 vagas
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Você escolhe livremente quais matérias ativam o seu tempo no ciclo de estudos!
+                </p>
               </div>
-              <p className="text-[10px] text-slate-400">
-                Você escolhe livremente quais matérias ativam o seu tempo no ciclo de estudos!
-              </p>
             </div>
-          </div>
+          ) : (
+            <div className="mt-5 border-t border-border/60 pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {/* Card 1 Pós-Edital: Contagem Regressiva da Prova */}
+              <div className="rounded-2xl border border-orange-500/40 bg-orange-500/5 p-3 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-orange-400 flex items-center gap-1.5">
+                    <Flame className="h-3.5 w-3.5 text-orange-400" />
+                    <span>Contagem Regressiva</span>
+                  </span>
+                  {examCountdown ? (
+                    <span
+                      className={`text-[10px] font-black px-1.5 py-0.5 rounded ${
+                        examCountdown.isExpired
+                          ? 'bg-rose-500/20 text-rose-300'
+                          : examCountdown.days <= 15
+                          ? 'bg-orange-500/30 text-orange-300 animate-pulse'
+                          : 'bg-orange-500/20 text-orange-300'
+                      }`}
+                    >
+                      {examCountdown.isExpired
+                        ? 'Prova Realizada'
+                        : examCountdown.days === 0
+                        ? 'É hoje!'
+                        : `${examCountdown.days} dias`}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setIsExamModalOpen(true)}
+                      className="text-[10px] font-bold text-amber-400 hover:underline"
+                    >
+                      Definir data
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center justify-between text-[11px]">
+                  <p className="text-white font-medium truncate">
+                    {evolutionState.exam_target_name || 'Concurso Alvo'}
+                  </p>
+                  {examCountdown && (
+                    <span className="text-[10px] text-slate-400">{examCountdown.formattedDate}</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Card 2 Pós-Edital: Meta Diária de Questões */}
+              <div className="rounded-2xl border border-border/80 bg-background/50 p-3 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+                    <Target className="h-3.5 w-3.5" />
+                    <span>Meta de Questões/Dia</span>
+                  </span>
+                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">
+                    {questionsSolvedToday} / {evolutionState.daily_questions_goal || 60}
+                  </span>
+                </div>
+                <div className="w-full bg-border/60 rounded-full h-1.5 mt-1 overflow-hidden">
+                  <div
+                    className="bg-amber-500 h-1.5 rounded-full transition-all"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          (questionsSolvedToday / (evolutionState.daily_questions_goal || 60)) * 100
+                        )
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <p className="text-[10px] text-slate-400 flex items-center justify-between">
+                  <span>Ritmo de prova no TEC</span>
+                  <span className="font-semibold text-slate-300">
+                    {Math.min(
+                      100,
+                      Math.round(
+                        (questionsSolvedToday / (evolutionState.daily_questions_goal || 60)) * 100
+                      )
+                    )}
+                    %
+                  </span>
+                </p>
+              </div>
+
+              {/* Card 3 Pós-Edital: Radar de Erros */}
+              <div className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-3 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-rose-300 flex items-center gap-1.5">
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Radar de Refazer Erros</span>
+                  </span>
+                  <span
+                    className={`text-[10px] font-black px-1.5 py-0.5 rounded ${
+                      refazerErrosCount > 0
+                        ? 'bg-rose-500/20 text-rose-300'
+                        : 'bg-emerald-500/20 text-emerald-300'
+                    }`}
+                  >
+                    {refazerErrosCount} {refazerErrosCount === 1 ? 'caderno' : 'cadernos'}
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  {refazerErrosCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setActivePipelineTab('refazer_erros')}
+                      className="text-rose-300 hover:text-white underline font-semibold flex items-center gap-1"
+                    >
+                      <span>Priorizar cadernos de erros agora</span>
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                  ) : (
+                    'Nenhum erro pendente de refação. Excelente!'
+                  )}
+                </p>
+              </div>
+
+              {/* Card 4 Pós-Edital: Grade 100% Desbloqueada */}
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
+                    <Unlock className="h-3.5 w-3.5" />
+                    <span>Acesso Total à Grade</span>
+                  </span>
+                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                    30/30 Cadernos
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Zero carência temporal. Resolva questões de qualquer assunto livremente!
+                </p>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* ========================================================= */}
@@ -574,7 +813,7 @@ export default function ControleAprendizadoPage() {
               const isSelected = selectedSubjectCode === sub.code;
               const subPhase = getSubjectPhase(sub.code);
               const phaseCfg = PHASE_CONFIG[subPhase] || PHASE_CONFIG.bereano;
-              const unlockedCap = evolutionState.unlocked_notebooks_per_subject?.[sub.code] || 5;
+              const unlockedCap = studyMode === 'pos_edital' ? 30 : (evolutionState.unlocked_notebooks_per_subject?.[sub.code] || 5);
 
               return (
                 <button
@@ -604,7 +843,11 @@ export default function ControleAprendizadoPage() {
                     </div>
 
                     <p className="text-[10px] text-slate-400 font-mono">
-                      {unlockedCap}/30 cad
+                      {studyMode === 'pos_edital' ? (
+                        <span className="text-orange-400 font-semibold">Livre (30)</span>
+                      ) : (
+                        `${unlockedCap}/30 cad`
+                      )}
                     </p>
                   </div>
                 </button>
@@ -1009,8 +1252,8 @@ export default function ControleAprendizadoPage() {
 
                 const subjectMeta = catalogSubjects.find((s) => s.code === nb.subject_code);
                 const subColor = subjectMeta?.color || '#8B5CF6';
-                const subjectCap = evolutionState.unlocked_notebooks_per_subject?.[nb.subject_code] || 5;
-                const isLocked = !nb.group_level && nb.display_order > subjectCap;
+                const subjectCap = studyMode === 'pos_edital' ? 30 : (evolutionState.unlocked_notebooks_per_subject?.[nb.subject_code] || 5);
+                const isLocked = studyMode === 'pos_edital' ? false : (!nb.group_level && nb.display_order > subjectCap);
 
                 return (
                   <div
@@ -1292,6 +1535,89 @@ export default function ControleAprendizadoPage() {
         isOpen={isQuestionsModalOpen}
         onClose={() => setIsQuestionsModalOpen(false)}
       />
+
+      {/* Modal: Configurar Reta Final / Prova (Modo Pós-Edital) */}
+      {isExamModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-background-card p-6 shadow-2xl space-y-5 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex items-center gap-2 text-orange-400">
+                <Flame className="h-5 w-5" />
+                <h3 className="text-base font-bold text-white">Configurar Reta Final</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsExamModalOpen(false)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-background-elevated transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveExamConfig} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Nome do Concurso / Cargo
+                </label>
+                <input
+                  type="text"
+                  value={examTargetInput}
+                  onChange={(e) => setExamTargetInput(e.target.value)}
+                  placeholder="Ex: PC-SP Escrivão, PF Agente, Auditor..."
+                  className="w-full rounded-xl border border-border bg-background-elevated px-3.5 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 transition"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Data da Prova
+                </label>
+                <input
+                  type="date"
+                  value={examDateInput}
+                  onChange={(e) => setExamDateInput(e.target.value)}
+                  className="w-full rounded-xl border border-border bg-background-elevated px-3.5 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 transition"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Deixe em branco se a data ainda não foi publicada no edital.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Meta Diária de Questões
+                </label>
+                <input
+                  type="number"
+                  min="10"
+                  max="500"
+                  value={dailyGoalInput}
+                  onChange={(e) => setDailyGoalInput(e.target.value)}
+                  placeholder="60"
+                  className="w-full rounded-xl border border-border bg-background-elevated px-3.5 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 transition"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setIsExamModalOpen(false)}
+                  className="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-slate-300 hover:text-white hover:bg-background-elevated transition"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 shadow-md shadow-amber-500/30 transition"
+                >
+                  Salvar Reta Final
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Rodapé com Copyright */}
       <Footer />

@@ -103,6 +103,10 @@ export const INITIAL_EVOLUTION_STATE: EvolutionState = {
       read: false,
     },
   ],
+  study_mode: 'evolucao',
+  exam_date: null,
+  exam_target_name: 'Concurso Alvo',
+  daily_questions_goal: 60,
 };
 
 export const INITIAL_SUBJECT_MESSAGES: SubjectChatMessage[] = [
@@ -296,6 +300,7 @@ interface StudyContextType {
   markNotificationAsRead: (id: string) => void;
   clearAllNotifications: () => void;
   getSubjectPhase: (subjectCode: string) => SubjectMethodPhase;
+  updateExamDetails: (examDate: string | null, targetName: string, dailyGoal?: number) => void;
   // Diálogo Conversacional com o Aluno (Mentor por Matéria)
   subjectChatMessages: SubjectChatMessage[];
   sendSubjectChatMessage: (
@@ -760,6 +765,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           .maybeSingle();
 
         if (dbEvo && !evoError) {
+          if (dbEvo.study_mode === 'pos_edital' || dbEvo.study_mode === 'evolucao') {
+            setStudyModeState(dbEvo.study_mode);
+          }
           setEvolutionState({
             study_start_date: dbEvo.study_start_date || new Date().toISOString(),
             unlocked_subjects_count: dbEvo.unlocked_subjects_count || 3,
@@ -769,6 +777,10 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             last_biweekly_check: dbEvo.last_biweekly_check || undefined,
             last_monthly_check: dbEvo.last_monthly_check || undefined,
             notifications: (dbEvo.notifications as EvolutionNotification[]) || [],
+            study_mode: (dbEvo.study_mode as StudyMode) || 'evolucao',
+            exam_date: dbEvo.exam_date || null,
+            exam_target_name: dbEvo.exam_target_name || 'Concurso Alvo',
+            daily_questions_goal: dbEvo.daily_questions_goal || 60,
           });
         } else {
           const savedEvo = localStorage.getItem(userStorage.EVOLUTION_STATE);
@@ -913,6 +925,10 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           last_biweekly_check: evolutionState.last_biweekly_check || null,
           last_monthly_check: evolutionState.last_monthly_check || null,
           notifications: evolutionState.notifications,
+          study_mode: studyMode,
+          exam_date: evolutionState.exam_date || null,
+          exam_target_name: evolutionState.exam_target_name || 'Concurso Alvo',
+          daily_questions_goal: evolutionState.daily_questions_goal || 60,
           updated_at: new Date().toISOString(),
         })
         .then(({ error }) => {
@@ -1816,6 +1832,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
   const setStudyMode = (mode: StudyMode) => {
     setStudyModeState(mode);
+    setEvolutionState((prev) => ({ ...prev, study_mode: mode }));
     if (userId) {
       try {
         const userStorage = getStorageKeys(userId);
@@ -1823,7 +1840,42 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {
         console.warn('Erro ao salvar modo de estudo:', e);
       }
+      if (isUUID(userId)) {
+        supabase
+          .from('user_evolution_state')
+          .update({ study_mode: mode, updated_at: new Date().toISOString() })
+          .eq('user_id', userId)
+          .then(({ error }) => {
+            if (error) console.warn('Aviso: sync setStudyMode no Supabase:', error.message);
+          });
+      }
     }
+  };
+
+  const updateExamDetails = (examDate: string | null, targetName: string, dailyGoal?: number) => {
+    setEvolutionState((prev) => {
+      const next: EvolutionState = {
+        ...prev,
+        exam_date: examDate,
+        exam_target_name: targetName,
+        daily_questions_goal: dailyGoal !== undefined ? dailyGoal : (prev.daily_questions_goal || 60),
+      };
+      if (isUUID(userId)) {
+        supabase
+          .from('user_evolution_state')
+          .update({
+            exam_date: examDate,
+            exam_target_name: targetName,
+            daily_questions_goal: next.daily_questions_goal,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('user_id', userId)
+          .then(({ error }) => {
+            if (error) console.warn('Aviso: sync updateExamDetails no Supabase:', error.message);
+          });
+      }
+      return next;
+    });
   };
 
   const syncChatMessageToSupabase = useCallback(
@@ -3240,6 +3292,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         markNotificationAsRead,
         clearAllNotifications,
         getSubjectPhase,
+        updateExamDetails,
         // Diálogo do Mentor & Chat
         subjectChatMessages,
         sendSubjectChatMessage,
