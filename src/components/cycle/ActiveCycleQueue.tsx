@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Eye, EyeOff, Lock, RotateCw, BookOpen, Pencil, Sparkles } from 'lucide-react';
+import { Check, Eye, EyeOff, Lock, RotateCw, BookOpen, Pencil, Sparkles, Plus, Clock } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 import { NotebookItem } from '@/data/initialNotebooks';
 import { resolveSubjectCode, useStudyContext } from '@/context/StudyContext';
+import { formatMinutesFriendly } from '@/lib/formatTime';
 import { ChangeBlockNotebookModal } from '@/components/modals/ChangeBlockNotebookModal';
 
 interface ActiveCycleQueueProps {
@@ -30,6 +31,7 @@ interface ActiveCycleQueueProps {
     currentCycleNumber?: number
   ) => string | null;
   onOpenInitialCycleModal?: () => void;
+  onOpenAddSubjectModal?: () => void;
 }
 
 export function ActiveCycleQueue({
@@ -46,8 +48,9 @@ export function ActiveCycleQueue({
   notebooks = [],
   getLastStudiedNotebookForSubject,
   onOpenInitialCycleModal,
+  onOpenAddSubjectModal,
 }: ActiveCycleQueueProps) {
-  const { assignNotebookToBlock, activeStudyCycleNumber } = useStudyContext();
+  const { assignNotebookToBlock, activeStudyCycleNumber, getSubjectStudyStats, evolutionState, catalogSubjects } = useStudyContext();
 
   // Estado para Modal de Alteração de Caderno do Bloco
   const [editingBlock, setEditingBlock] = useState<{
@@ -96,7 +99,33 @@ export function ActiveCycleQueue({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Adição de Matéria por Desempenho (Opção A) */}
+          {totalSubjects > 0 && onOpenAddSubjectModal && (
+            totalSubjects < (evolutionState?.unlocked_subjects_count || 3) ? (
+              <button
+                type="button"
+                onClick={onOpenAddSubjectModal}
+                title="Adicionar nova matéria liberada por desempenho à fila"
+                className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/25 hover:border-emerald-500/60 active:scale-95 shadow-sm shadow-emerald-500/20"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Adicionar Matéria ({totalSubjects}/{evolutionState?.unlocked_subjects_count || 3})</span>
+                <span className="sm:hidden">+ Matéria ({totalSubjects}/{evolutionState?.unlocked_subjects_count || 3})</span>
+              </button>
+            ) : (
+              <span
+                title="Novas vagas são desbloqueadas conforme sua taxa de acertos e evolução no TEC Concursos"
+                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-300 bg-background/50 border border-border/60"
+              >
+                <span className="font-mono text-emerald-400 font-bold">{totalSubjects}/{evolutionState?.unlocked_subjects_count || 3}</span>
+                <span>vagas</span>
+                <span className="text-slate-600">•</span>
+                <span className="text-[10px] text-slate-400">Expansão por Desempenho</span>
+              </span>
+            )
+          )}
+
           {onOpenInitialCycleModal && (
             <button
               onClick={onOpenInitialCycleModal}
@@ -203,6 +232,9 @@ export function ActiveCycleQueue({
             };
 
             const sCode = subject.code || resolveSubjectCode(subject.name, subject.display_order);
+            const subStats = getSubjectStudyStats
+              ? getSubjectStudyStats(subject.id, sCode)
+              : { todayMinutes: 0, weekMinutes: 0, monthMinutes: 0, totalMinutes: 0 };
 
             // Determina o último caderno estudado daquela disciplina (apenas se houver blocos concluídos neste ciclo ou anteriores)
             let lastStudiedCode: string | null = null;
@@ -255,11 +287,21 @@ export function ActiveCycleQueue({
                         )}
                       </div>
 
-                      <p className="mt-1 text-xs text-slate-300">
-                        {formatDuration(subject.studied_minutes)} de{' '}
-                        {formatDuration(subject.allocated_minutes)} ·{' '}
-                        <strong className="text-emerald-400 font-bold">{percent}%</strong>
-                      </p>
+                      <div className="mt-1 flex items-center gap-2.5 text-xs text-slate-300 flex-wrap">
+                        <span>
+                          {formatDuration(subject.studied_minutes)} de{' '}
+                          {formatDuration(subject.allocated_minutes)} ·{' '}
+                          <strong className="text-emerald-400 font-bold">{percent}%</strong>
+                        </span>
+                        <span className="text-slate-600 hidden sm:inline">•</span>
+                        <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1.5 flex-wrap">
+                          <span>Hoje: <strong className="text-emerald-400 font-bold">{formatMinutesFriendly(subStats.todayMinutes)}</strong></span>
+                          <span>·</span>
+                          <span>Sem: <strong className="text-primary-light font-bold">{formatMinutesFriendly(subStats.weekMinutes)}</strong></span>
+                          <span>·</span>
+                          <span>Total: <strong className="text-amber-300 font-bold">{formatMinutesFriendly(subStats.totalMinutes)}</strong></span>
+                        </span>
+                      </div>
 
                       {/* Visualizador de Blocos com Cadernos Atribuídos (CLICÁVEIS APENAS PARA BLOCOS CONCLUÍDOS) */}
                       <div className="mt-3 flex items-center gap-1.5 flex-wrap">

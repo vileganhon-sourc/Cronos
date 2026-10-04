@@ -14,6 +14,7 @@ import {
 } from '@/types/database';
 import { soundEffects } from '@/lib/audio';
 import { createClient } from '@/lib/supabase/client';
+import { formatMinutesFriendly } from '@/lib/formatTime';
 
 export interface CatalogSubject {
   code: string;
@@ -63,6 +64,18 @@ export interface QuestionRecord {
   correct: number;
   notes?: string;
   created_at: string;
+}
+
+export interface StudySessionItem {
+  id: string;
+  user_id?: string;
+  cycle_id?: string;
+  subject_id: string;
+  subject_code?: string;
+  duration_seconds: number;
+  completed_at: string;
+  mode?: string;
+  notes?: string | null;
 }
 
 export const INITIAL_QUESTION_RECORDS: QuestionRecord[] = [];
@@ -311,6 +324,15 @@ interface StudyContextType {
   confirmTecAction: (messageId: string) => void;
   // Geração do Ciclo Inicial (Método do Ciclo Contínuo)
   generateInitialContinuousCycle: (chosenSubjectCodes: string[]) => Promise<void>;
+  // Sessões e Estatísticas de Horas Estudadas (Dia, Semana, Mês, Total)
+  studySessions: StudySessionItem[];
+  getSubjectStudyStats: (subjectId: string, subjectCode?: string) => {
+    todayMinutes: number;
+    weekMinutes: number;
+    monthMinutes: number;
+    totalMinutes: number;
+  };
+  resetActiveCycleBlocksForNewRound: (cycleNumber: number) => void;
 }
 
 const StudyContext = createContext<StudyContextType | undefined>(undefined);
@@ -328,6 +350,7 @@ export const getStorageKeys = (uid?: string | null) => {
     LEARNING_RECORDS: `${prefix}_learning_records_v1`,
     EVOLUTION_STATE: `${prefix}_evolution_state_v1`,
     SUBJECT_CHAT_MESSAGES: `${prefix}_subject_chat_messages_v1`,
+    STUDY_SESSIONS: `${prefix}_study_sessions_v1`,
   };
 };
 
@@ -392,6 +415,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [learningRecords, setLearningRecords] = useState<LearningRecord[]>([]);
   const [evolutionState, setEvolutionState] = useState<EvolutionState>(INITIAL_EVOLUTION_STATE);
   const [subjectChatMessages, setSubjectChatMessages] = useState<SubjectChatMessage[]>(INITIAL_SUBJECT_MESSAGES);
+  const [studySessions, setStudySessions] = useState<StudySessionItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
 
   const resetToVirginState = useCallback(() => {
@@ -405,6 +429,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     setStudyModeState('evolucao');
     setEvolutionState(INITIAL_EVOLUTION_STATE);
     setSubjectChatMessages(INITIAL_SUBJECT_MESSAGES);
+    setStudySessions([]);
   }, []);
 
   const isUUID = useCallback((str?: string | null) => {
@@ -436,8 +461,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           .order('display_order', { ascending: true }),
         supabase
           .from('study_sessions')
-          .select('subject_id, duration_seconds')
-          .eq('user_id', uid),
+          .select('id, user_id, cycle_id, subject_id, duration_seconds, completed_at, mode, notes')
+          .eq('user_id', uid)
+          .order('completed_at', { ascending: false }),
         supabase
           .from('question_records')
           .select('*')
@@ -516,6 +542,19 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             const mins = Math.round((sess.duration_seconds || 0) / 60);
             sessionMinutesMap[sess.subject_id] = (sessionMinutesMap[sess.subject_id] || 0) + mins;
           });
+          const mappedSessions = dbSessions as StudySessionItem[];
+          setStudySessions(mappedSessions);
+          try {
+            localStorage.setItem(userStorage.STUDY_SESSIONS, JSON.stringify(mappedSessions));
+          } catch {}
+        } else {
+          try {
+            const cachedSessionsStr = localStorage.getItem(userStorage.STUDY_SESSIONS);
+            if (cachedSessionsStr) {
+              const parsed = JSON.parse(cachedSessionsStr);
+              if (Array.isArray(parsed)) setStudySessions(parsed);
+            }
+          } catch {}
         }
 
         // Lê dados locais existentes EXCLUSIVOS deste usuário (se houver cache local deste mesmo uid)
@@ -908,6 +947,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(userStorage.LEARNING_RECORDS, JSON.stringify(learningRecords));
       localStorage.setItem(userStorage.EVOLUTION_STATE, JSON.stringify(evolutionState));
       localStorage.setItem(userStorage.SUBJECT_CHAT_MESSAGES, JSON.stringify(subjectChatMessages));
+      localStorage.setItem(userStorage.STUDY_SESSIONS, JSON.stringify(studySessions));
     } catch (e) {
       console.warn('Erro ao salvar no localStorage:', e);
     }
@@ -966,9 +1006,18 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Ciclo Ativo atual de estudo
+  // Ciclo Ativo atual de estudo (Método do Ciclo Contínuo)
   const activeCycle = useMemo(() => {
-    return cycles.find((c) => c.cycle_number === activeStudyCycleNumber) || cycles[0] || INITIAL_CYCLES_STATE[0];
+    const target = cycles.find((c) => c.cycle_number === activeStudyCycleNumber);
+    if (target && target.subjects && target.subjects.length > 0) {
+      return target;
+    }
+    // Fallback de segurança: recupera o ciclo contínuo com matérias ativas
+    const withSubjects = cycles.find((c) => c.subjects && c.subjects.length > 0);
+    if (withSubjects) {
+      return withSubjects;
+    }
+    return cycles[0] || INITIAL_CYCLES_STATE[0];
   }, [cycles, activeStudyCycleNumber]);
 
   // Lista de matérias do ciclo ativo formatadas como CycleSubject para uso no Estudo Diário e Modais
@@ -1558,6 +1607,29 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         });
 
       const activeC = targetCycle || cycles.find((c) => c.cycle_number === cycleNumber);
+      const nowIso = new Date().toISOString();
+      const newSessionItem: StudySessionItem = {
+        id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `sess-${Date.now()}`,
+        user_id: userId || undefined,
+        cycle_id: activeC?.id,
+        subject_id: subjectId,
+        subject_code: subCode,
+        duration_seconds: minutes * 60,
+        completed_at: nowIso,
+        mode: 'countdown',
+        notes: notebookCode || null,
+      };
+      setStudySessions((prev) => {
+        const updated = [newSessionItem, ...prev];
+        if (userId) {
+          try {
+            const userStorage = getStorageKeys(userId);
+            localStorage.setItem(userStorage.STUDY_SESSIONS, JSON.stringify(updated));
+          } catch {}
+        }
+        return updated;
+      });
+
       if (activeC && isUUID(activeC.id)) {
         supabase
           .from('study_sessions')
@@ -1569,7 +1641,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             blocks_count: Math.max(1, Math.round(minutes / 15)),
             mode: 'countdown',
             notes: notebookCode || null,
-            completed_at: new Date().toISOString(),
+            completed_at: nowIso,
           })
           .then(({ error }) => {
             if (error) console.error('Erro ao salvar sessão de estudo no Supabase:', error);
@@ -2905,6 +2977,106 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const resetActiveCycleBlocksForNewRound = useCallback(
+    (cycleNumber: number) => {
+      setCycles((prev) =>
+        prev.map((c) => {
+          if (c.cycle_number !== cycleNumber) return c;
+          return {
+            ...c,
+            subjects: c.subjects.map((sub) => ({
+              ...sub,
+              studied_minutes: 0,
+            })),
+          };
+        })
+      );
+
+      // Persiste no Supabase zerando studied_minutes dos cycle_subjects daquele ciclo
+      if (userId) {
+        const targetC = cycles.find((c) => c.cycle_number === cycleNumber);
+        if (targetC && isUUID(targetC.id)) {
+          supabase
+            .from('cycle_subjects')
+            .update({ studied_minutes: 0 })
+            .eq('cycle_id', targetC.id)
+            .then(({ error }) => {
+              if (error) console.warn('Aviso: erro ao reiniciar blocos da volta no Supabase:', error.message);
+            });
+        }
+      }
+    },
+    [cycles, userId, isUUID, supabase]
+  );
+
+  const getSubjectStudyStats = useCallback(
+    (subjectId: string, subjectCode?: string) => {
+      const now = new Date();
+      const todayYear = now.getFullYear();
+      const todayMonth = now.getMonth();
+      const todayDate = now.getDate();
+
+      // Início da semana (Segunda-feira às 00:00:00 da semana corrente)
+      const dayOfWeek = now.getDay();
+      const diffToMonday = (dayOfWeek + 6) % 7;
+      const startOfWeek = new Date(todayYear, todayMonth, todayDate - diffToMonday, 0, 0, 0, 0);
+
+      // Início do mês (1º dia às 00:00:00)
+      const startOfMonth = new Date(todayYear, todayMonth, 1, 0, 0, 0, 0);
+
+      const sCode = subjectCode?.trim().toUpperCase();
+
+      const matchedSessions = studySessions.filter((s) => {
+        if (s.subject_id === subjectId) return true;
+        if (sCode && s.subject_code && s.subject_code.trim().toUpperCase() === sCode) return true;
+        if (sCode && s.notes === sCode) return true;
+        return false;
+      });
+
+      let todaySecs = 0;
+      let weekSecs = 0;
+      let monthSecs = 0;
+      let totalSecs = 0;
+
+      matchedSessions.forEach((s) => {
+        const secs = s.duration_seconds || 0;
+        totalSecs += secs;
+
+        if (s.completed_at) {
+          const sessDate = new Date(s.completed_at);
+          if (
+            sessDate.getFullYear() === todayYear &&
+            sessDate.getMonth() === todayMonth &&
+            sessDate.getDate() === todayDate
+          ) {
+            todaySecs += secs;
+          }
+          if (sessDate >= startOfWeek) {
+            weekSecs += secs;
+          }
+          if (sessDate >= startOfMonth) {
+            monthSecs += secs;
+          }
+        }
+      });
+
+      // Total acumulado considera também minutos da matéria nos ciclos caso sessões antigas não estejam no banco
+      const targetSub = activeCycleSubjects.find(
+        (sub) => sub.id === subjectId || (sCode && sub.code?.toUpperCase() === sCode)
+      );
+      const studiedFromSubjectSecs = (targetSub?.studied_minutes || 0) * 60;
+      const finalTotalSecs = Math.max(totalSecs, studiedFromSubjectSecs);
+
+      return {
+        todayMinutes: Math.round(todaySecs / 60),
+        weekMinutes: Math.round(weekSecs / 60),
+        monthMinutes: Math.round(monthSecs / 60),
+        totalMinutes: Math.round(finalTotalSecs / 60),
+      };
+    },
+    [studySessions, activeCycleSubjects]
+  );
+
   const assignNotebookToBlock = (
     cycleNumber: number,
     subjectId: string,
@@ -3417,6 +3589,10 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         confirmTecAction,
         // Geração do Ciclo Inicial
         generateInitialContinuousCycle,
+        // Sessões e Estatísticas de Estudo (Dia, Semana, Mês, Total)
+        studySessions,
+        getSubjectStudyStats,
+        resetActiveCycleBlocksForNewRound,
       }}
     >
       {children}

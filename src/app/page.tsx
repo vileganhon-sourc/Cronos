@@ -5,7 +5,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { StudyTimer } from '@/components/timer/StudyTimer';
 import { ActiveCycleQueue } from '@/components/cycle/ActiveCycleQueue';
 import { QuestionsModal } from '@/components/modals/QuestionsModal';
-import { CycleCompletedModal } from '@/components/modals/CycleCompletedModal';
+import { AddSubjectToContinuousCycleModal } from '@/components/modals/AddSubjectToContinuousCycleModal';
 import { GenerateInitialCycleModal } from '@/components/modals/GenerateInitialCycleModal';
 import { Footer } from '@/components/layout/Footer';
 import { CycleSubject } from '@/types/database';
@@ -26,11 +26,13 @@ export default function Home() {
     toggleSound,
     recordStudyTime,
     recordQuestions,
-    unlockNextCycle,
     assignNotebookToBlock,
     getLastStudiedNotebookForSubject,
     getNextNotebookForSubject,
     generateInitialContinuousCycle,
+    addSubjectToCycle,
+    evolutionState,
+    resetActiveCycleBlocksForNewRound,
   } = useStudyContext();
 
   const [currentPointerId, setCurrentPointerId] = useState<string | null>(null);
@@ -41,8 +43,18 @@ export default function Home() {
 
   // Modais
   const [isQuestionsModalOpen, setIsQuestionsModalOpen] = useState<boolean>(false);
-  const [isVictoryModalOpen, setIsVictoryModalOpen] = useState<boolean>(false);
+  const [isAddSubjectModalOpen, setIsAddSubjectModalOpen] = useState<boolean>(false);
   const [isInitialCycleModalOpen, setIsInitialCycleModalOpen] = useState<boolean>(false);
+
+  // Garante que o Ciclo Contínuo ativo permaneça sempre válido (Ciclo 1)
+  useEffect(() => {
+    if (activeStudyCycleNumber !== 1) {
+      const cycle1 = studyCycles.find((c) => c.cycle_number === 1);
+      if (cycle1 && cycle1.subjects.length > 0 && activeCycleSubjects.length === 0) {
+        setActiveStudyCycleNumber(1);
+      }
+    }
+  }, [activeStudyCycleNumber, studyCycles, activeCycleSubjects.length, setActiveStudyCycleNumber]);
 
   // Sincroniza o ponteiro com a lista de matérias do ciclo ativo
   useEffect(() => {
@@ -169,9 +181,13 @@ export default function Home() {
 
     if (isCycleFullyCompleted && activeCycleSubjects.length > 0) {
       if (soundEnabled) {
-        soundEffects.playCycleVictory();
+        soundEffects.playSubjectComplete();
       }
-      setIsVictoryModalOpen(true);
+      // Ciclo Contínuo: Reseta os blocos para a nova volta imediatamente, sem modal de celebração
+      resetActiveCycleBlocksForNewRound(activeStudyCycleNumber);
+      if (activeCycleSubjects.length > 0) {
+        setCurrentPointerId(activeCycleSubjects[0].id);
+      }
     } else {
       if (isSubjectCompleted && soundEnabled) {
         soundEffects.playSubjectComplete();
@@ -224,12 +240,6 @@ export default function Home() {
     }
   };
 
-  // Avanço para o Próximo Ciclo Desbloqueado (HU-10)
-  const handleAdvanceToNextCycle = () => {
-    setIsVictoryModalOpen(false);
-    unlockNextCycle(activeStudyCycleNumber);
-  };
-
   return (
     <main className="min-h-screen bg-background pb-28 sm:pb-16">
       {/* Top Navbar */}
@@ -270,6 +280,7 @@ export default function Home() {
             notebooks={catalogNotebooks}
             getLastStudiedNotebookForSubject={getLastStudiedNotebookForSubject}
             onOpenInitialCycleModal={() => setIsInitialCycleModalOpen(true)}
+            onOpenAddSubjectModal={() => setIsAddSubjectModalOpen(true)}
           />
         </section>
       </div>
@@ -284,25 +295,18 @@ export default function Home() {
         onSave={handleSaveQuestions}
       />
 
-      {/* Modal de Conclusão e Celebração do Ciclo (HU-10) */}
-      <CycleCompletedModal
-        isOpen={isVictoryModalOpen}
-        cycle={
-          activeCycle
-            ? {
-                id: activeCycle.id,
-                user_id: 'default-user',
-                cycle_number: activeCycle.cycle_number,
-                name: activeCycle.name,
-                description: activeCycle.description,
-                is_unlocked: true,
-                is_completed: true,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-              }
-            : null
-        }
-        onAdvanceToNextCycle={handleAdvanceToNextCycle}
+      {/* Modal de Adição de Matéria ao Ciclo Contínuo (Desbloqueio por Desempenho) */}
+      <AddSubjectToContinuousCycleModal
+        isOpen={isAddSubjectModalOpen}
+        onClose={() => setIsAddSubjectModalOpen(false)}
+        onAddSubject={(subjectCode, blocksCount) => {
+          addSubjectToCycle(activeStudyCycleNumber, subjectCode, blocksCount);
+        }}
+        catalogSubjects={catalogSubjects}
+        activeSubjectCodes={activeCycleSubjects.map(
+          (s) => s.code || resolveSubjectCode(s.name, s.display_order)
+        )}
+        maxAllowed={evolutionState?.unlocked_subjects_count || 3}
       />
 
       {/* Modal de Configuração das 3 Matérias Iniciais (Método do Ciclo Contínuo) */}

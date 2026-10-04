@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Play, Pause, CheckCircle2, RotateCcw, Clock, BookOpen } from 'lucide-react';
+import { Play, Pause, RotateCcw, Clock, BookOpen } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 import { soundEffects, triggerVibration, requestNotificationPermission, sendTimerNotification } from '@/lib/audio';
 import { useStudyContext, resolveSubjectCode } from '@/context/StudyContext';
+import { formatMinutesFriendly } from '@/lib/formatTime';
 import { SevenSegmentTimer } from './SevenSegmentTimer';
 
 interface StudyTimerProps {
@@ -34,12 +35,21 @@ export function StudyTimer({
     catalogNotebooks,
     getNextNotebookForSubject,
     activeStudyCycleNumber,
+    getSubjectStudyStats,
   } = useStudyContext();
 
   const blockMinutes = currentSubject?.block_minutes || 15;
   const [timeLeft, setTimeLeft] = useState<number>(blockMinutes * 60);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [internalNotebookId, setInternalNotebookId] = useState<string>('');
+
+  const subjectStats = useMemo(() => {
+    if (!currentSubject) {
+      return { todayMinutes: 0, weekMinutes: 0, monthMinutes: 0, totalMinutes: 0 };
+    }
+    const code = currentSubject.code || resolveSubjectCode(currentSubject.name, currentSubject.display_order);
+    return getSubjectStudyStats(currentSubject.id, code);
+  }, [currentSubject, getSubjectStudyStats]);
 
   // Garante fallback correto quando propNotebookId for string vazia ""
   const activeNotebookId = (propNotebookId && propNotebookId.trim() !== '') ? propNotebookId : internalNotebookId;
@@ -458,13 +468,13 @@ export function StudyTimer({
         <SevenSegmentTimer value={formatTime(timeLeft)} />
       </div>
 
-      {/* Ações Primárias */}
-      <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
+      {/* Ações Primárias (Contagem Regressiva Estrita) */}
+      <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {/* 1. Iniciar / Pausar Cronômetro */}
         <button
           onClick={handleToggleTimer}
           disabled={!hasSubjects}
-          className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs font-bold text-white shadow-lg transition active:scale-[0.98] whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none ${
+          className={`flex items-center justify-center gap-2 rounded-xl py-3 px-3 text-xs sm:text-sm font-bold text-white shadow-lg transition active:scale-[0.98] whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none ${
             isRunning
               ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
               : 'bg-primary hover:bg-primary-hover shadow-primary/30'
@@ -472,12 +482,12 @@ export function StudyTimer({
         >
           {isRunning ? (
             <>
-              <Pause className="h-3.5 w-3.5 fill-current shrink-0" />
+              <Pause className="h-4 w-4 fill-current shrink-0" />
               <span>Pausar Cronômetro</span>
             </>
           ) : (
             <>
-              <Play className="h-3.5 w-3.5 fill-current shrink-0" />
+              <Play className="h-4 w-4 fill-current shrink-0" />
               <span>Iniciar Cronômetro</span>
             </>
           )}
@@ -487,22 +497,51 @@ export function StudyTimer({
         <button
           onClick={handleRestartTimer}
           disabled={!hasSubjects}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-primary hover:bg-primary-hover py-2.5 px-2 text-xs font-bold text-white shadow-lg shadow-primary/30 transition active:scale-[0.98] whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none"
+          className="flex items-center justify-center gap-2 rounded-xl bg-background-elevated hover:bg-background-elevated/80 border border-border py-3 px-3 text-xs sm:text-sm font-bold text-slate-200 shadow-md transition active:scale-[0.98] whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none"
         >
-          <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+          <RotateCcw className="h-4 w-4 shrink-0 text-slate-400" />
           <span>Reiniciar Cronômetro</span>
         </button>
-
-        {/* 3. Concluir Bloco */}
-        <button
-          onClick={handleComplete}
-          disabled={!hasSubjects}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-success hover:bg-success-hover py-2.5 px-2 text-xs font-bold text-white shadow-lg shadow-success/25 transition active:scale-[0.98] whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none"
-        >
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-          <span>Concluir Bloco</span>
-        </button>
       </div>
+
+      {/* 3. Painel de Horas Estudadas da Disciplina (Dia, Semana, Mês, Total) */}
+      {currentSubject && (
+        <div className="mt-4 pt-3.5 border-t border-border/60">
+          <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
+            <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-primary-light" />
+              <span>Horas Estudadas • <strong className="text-slate-200 font-bold">{currentSubject.name}</strong></span>
+            </span>
+          </div>
+
+          <div className="grid grid-cols-4 gap-2">
+            <div className="flex flex-col items-center justify-center rounded-xl bg-background/50 border border-border/70 py-2 px-1">
+              <span className="text-[10px] text-slate-400 font-medium">Hoje</span>
+              <span className="text-xs sm:text-sm font-bold font-mono text-emerald-400">
+                {formatMinutesFriendly(subjectStats.todayMinutes)}
+              </span>
+            </div>
+            <div className="flex flex-col items-center justify-center rounded-xl bg-background/50 border border-border/70 py-2 px-1">
+              <span className="text-[10px] text-slate-400 font-medium">Semana</span>
+              <span className="text-xs sm:text-sm font-bold font-mono text-primary-light">
+                {formatMinutesFriendly(subjectStats.weekMinutes)}
+              </span>
+            </div>
+            <div className="flex flex-col items-center justify-center rounded-xl bg-background/50 border border-border/70 py-2 px-1">
+              <span className="text-[10px] text-slate-400 font-medium">Mês</span>
+              <span className="text-xs sm:text-sm font-bold font-mono text-slate-200">
+                {formatMinutesFriendly(subjectStats.monthMinutes)}
+              </span>
+            </div>
+            <div className="flex flex-col items-center justify-center rounded-xl bg-background/50 border border-border/70 py-2 px-1">
+              <span className="text-[10px] text-slate-400 font-medium">Total</span>
+              <span className="text-xs sm:text-sm font-bold font-mono text-amber-300">
+                {formatMinutesFriendly(subjectStats.totalMinutes)}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
