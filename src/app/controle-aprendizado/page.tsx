@@ -1737,13 +1737,14 @@ export default function ControleAprendizadoPage() {
         </div>
       )}
 
-      {/* Modal de Geração do Ciclo Inicial do Ciclo Contínuo (3 Matérias + 5 Cadernos Sequenciais) */}
+      {/* Modal de Geração ou Reinício do Ciclo Inicial do Ciclo Contínuo (3 Matérias + 5 Cadernos Sequenciais) */}
       <GenerateInitialCycleModal
         isOpen={isInitialCycleModalOpen}
         onClose={() => setIsInitialCycleModalOpen(false)}
         onGenerate={(codes) => generateInitialContinuousCycle(codes)}
         catalogSubjects={catalogSubjects}
         catalogNotebooks={catalogNotebooks}
+        isResetMode={activeCycleSubjects.length > 0}
       />
 
       {/* Rodapé com Copyright */}

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { CatalogSubject } from '@/context/StudyContext';
 import { NotebookItem } from '@/data/initialNotebooks';
-import { Sparkles, Check, AlertCircle, X, Layers, ArrowRight, BookOpen } from 'lucide-react';
+import { Sparkles, Check, AlertCircle, AlertTriangle, RotateCcw, X, Layers, ArrowRight, BookOpen } from 'lucide-react';
 
 interface GenerateInitialCycleModalProps {
   isOpen: boolean;
@@ -11,6 +11,7 @@ interface GenerateInitialCycleModalProps {
   onGenerate: (selectedCodes: string[]) => void;
   catalogSubjects: CatalogSubject[];
   catalogNotebooks: NotebookItem[];
+  isResetMode?: boolean;
 }
 
 export const GenerateInitialCycleModal: React.FC<GenerateInitialCycleModalProps> = ({
@@ -19,6 +20,7 @@ export const GenerateInitialCycleModal: React.FC<GenerateInitialCycleModalProps>
   onGenerate,
   catalogSubjects,
   catalogNotebooks,
+  isResetMode = false,
 }) => {
   const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
 
@@ -49,12 +51,22 @@ export const GenerateInitialCycleModal: React.FC<GenerateInitialCycleModalProps>
         {/* Cabeçalho do Modal */}
         <div className="flex items-start justify-between border-b border-border/60 pb-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/20 text-primary-light ring-1 ring-primary/40 shrink-0">
-              <Sparkles className="h-6 w-6 text-primary-light" />
+            <div className={`flex h-11 w-11 items-center justify-center rounded-2xl ring-1 shrink-0 ${
+              isResetMode
+                ? 'bg-amber-500/20 text-amber-300 ring-amber-500/40'
+                : 'bg-primary/20 text-primary-light ring-primary/40'
+            }`}>
+              {isResetMode ? (
+                <RotateCcw className="h-6 w-6 text-amber-300" />
+              ) : (
+                <Sparkles className="h-6 w-6 text-primary-light" />
+              )}
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-black text-white tracking-wide">
-                Configurar Ciclo Inicial do Ciclo Contínuo
+                {isResetMode
+                  ? 'Reiniciar Ciclo Inicial (3 Matérias)'
+                  : 'Configurar Ciclo Inicial do Ciclo Contínuo'}
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
                 Escolha 3 disciplinas do seu edital. O sistema vinculará os 5 primeiros cadernos sequenciais de cada uma.
@@ -69,6 +81,19 @@ export const GenerateInitialCycleModal: React.FC<GenerateInitialCycleModalProps>
             <X className="h-5 w-5" />
           </button>
         </div>
+
+        {/* Alerta de Reinício (quando o ciclo já está ativo) */}
+        {isResetMode && (
+          <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-1.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
+              <AlertTriangle className="h-4 w-4" />
+              <span>Atenção: Reinício de Ciclo em Andamento</span>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Abençoado, seu ciclo atual já possui matérias ativas. Confirmar esta ação reiniciará a fila do Ciclo 1 para as 3 disciplinas selecionadas e zerará os contadores deste ciclo. Seus históricos de questões e percentuais no TEC Concursos permanecerão salvos no banco de dados.
+            </p>
+          </div>
+        )}
 
         {/* Instrução Pedagógica */}
         <div className="rounded-2xl border border-primary/30 bg-primary/10 p-4 space-y-1.5">
@@ -188,8 +213,8 @@ export const GenerateInitialCycleModal: React.FC<GenerateInitialCycleModalProps>
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-border/60 pt-4">
           <p className="text-[11px] text-slate-400 text-center sm:text-left">
             {selectedCodes.length === 3
-              ? '✓ 3 matérias prontas para gerar o Ciclo Contínuo!'
-              : 'Selecione exatamente 3 matérias para habilitar a geração.'}
+              ? (isResetMode ? '✓ 3 matérias selecionadas para reiniciar o Ciclo 1.' : '✓ 3 matérias prontas para gerar o Ciclo Contínuo!')
+              : (isResetMode ? 'Selecione exatamente 3 matérias para reiniciar o ciclo.' : 'Selecione exatamente 3 matérias para habilitar a geração.')}
           </p>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -205,10 +230,23 @@ export const GenerateInitialCycleModal: React.FC<GenerateInitialCycleModalProps>
               type="button"
               disabled={selectedCodes.length !== 3}
               onClick={handleConfirm}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary to-indigo-600 px-5 py-2.5 text-xs font-black text-white shadow-lg shadow-primary/30 transition hover:brightness-110 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+              className={`flex-1 sm:flex-none flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-xs font-black text-white shadow-lg transition hover:brightness-110 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${
+                isResetMode
+                  ? 'bg-gradient-to-r from-amber-600 to-orange-600 shadow-amber-600/30'
+                  : 'bg-gradient-to-r from-primary to-indigo-600 shadow-primary/30'
+              }`}
             >
-              <span>Gerar Ciclo Contínuo</span>
-              <ArrowRight className="h-4 w-4" />
+              {isResetMode ? (
+                <>
+                  <RotateCcw className="h-4 w-4" />
+                  <span>Confirmar e Reiniciar Ciclo 1</span>
+                </>
+              ) : (
+                <>
+                  <span>Gerar Ciclo Contínuo</span>
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
             </button>
           </div>
         </div>

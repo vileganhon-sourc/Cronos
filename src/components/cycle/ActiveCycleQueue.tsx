@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Eye, EyeOff, Lock, RotateCw, BookOpen, Pencil, Sparkles, Plus, Clock } from 'lucide-react';
+import { Check, Eye, EyeOff, Lock, RotateCw, RotateCcw, BookOpen, Pencil, Sparkles, Plus, Clock } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 import { NotebookItem } from '@/data/initialNotebooks';
 import { resolveSubjectCode, useStudyContext } from '@/context/StudyContext';
@@ -129,11 +129,25 @@ export function ActiveCycleQueue({
           {onOpenInitialCycleModal && (
             <button
               onClick={onOpenInitialCycleModal}
-              title="Configurar 3 matérias iniciais do Ciclo Contínuo"
-              className="flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary-light transition hover:bg-primary/20 hover:border-primary/50 active:scale-95"
+              title={
+                totalSubjects > 0
+                  ? 'Reiniciar Ciclo Inicial (3 Matérias)'
+                  : 'Configurar 3 matérias iniciais do Ciclo Contínuo'
+              }
+              className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
+                totalSubjects > 0
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/60'
+                  : 'border-primary/30 bg-primary/10 text-primary-light hover:bg-primary/20 hover:border-primary/50'
+              }`}
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">3 Matérias Iniciais</span>
+              {totalSubjects > 0 ? (
+                <RotateCcw className="h-3.5 w-3.5 text-amber-300" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden sm:inline">
+                {totalSubjects > 0 ? 'Reiniciar Ciclo Inicial' : '3 Matérias Iniciais'}
+              </span>
             </button>
           )}
 

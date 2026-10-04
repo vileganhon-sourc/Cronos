@@ -66,6 +66,7 @@ export default function CadernosPage() {
   } = useStudyContext();
 
   const [isInitialCycleModalOpen, setIsInitialCycleModalOpen] = useState(false);
+  const hasActiveCycle = activeCycleSubjects && activeCycleSubjects.length > 0;
 
   const openQuestionsModal = (subjectCode?: string, notebookId?: string) => {
     if (subjectCode) {
@@ -208,11 +209,25 @@ export default function CadernosPage() {
               <button
                 type="button"
                 onClick={() => setIsInitialCycleModalOpen(true)}
-                className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-emerald-600/25 transition active:scale-95"
-                title="Gera o Ciclo 1 com 3 matérias à sua escolha e os 5 cadernos sequenciais de cada"
+                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-95 shadow-md ${
+                  hasActiveCycle
+                    ? 'border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 shadow-amber-500/10'
+                    : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/25'
+                }`}
+                title={
+                  hasActiveCycle
+                    ? 'Reinicia o Ciclo 1 selecionando 3 matérias e os 5 cadernos sequenciais de cada'
+                    : 'Gera o Ciclo 1 com 3 matérias à sua escolha e os 5 cadernos sequenciais de cada'
+                }
               >
-                <Sparkles className="h-4 w-4 text-amber-300" />
-                <span>Gerar Ciclo Inicial (3 Matérias)</span>
+                {hasActiveCycle ? (
+                  <RotateCcw className="h-4 w-4 text-amber-300" />
+                ) : (
+                  <Sparkles className="h-4 w-4 text-amber-300" />
+                )}
+                <span>
+                  {hasActiveCycle ? 'Reiniciar Ciclo Inicial' : 'Gerar Ciclo Inicial (3 Matérias)'}
+                </span>
               </button>
 
               <button
@@ -759,13 +774,14 @@ export default function CadernosPage() {
         selectedNotebookId={selectedNotebookIdForModal}
       />
 
-      {/* Modal de Geração do Ciclo Inicial do Ciclo Contínuo */}
+      {/* Modal de Geração ou Reinício do Ciclo Inicial do Ciclo Contínuo */}
       <GenerateInitialCycleModal
         isOpen={isInitialCycleModalOpen}
         onClose={() => setIsInitialCycleModalOpen(false)}
         onGenerate={(codes) => generateInitialContinuousCycle(codes)}
         catalogSubjects={catalogSubjects}
         catalogNotebooks={catalogNotebooks}
+        isResetMode={hasActiveCycle}
       />
 
       {/* Rodapé com Copyright */}

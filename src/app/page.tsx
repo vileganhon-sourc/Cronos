@@ -309,13 +309,14 @@ export default function Home() {
         maxAllowed={evolutionState?.unlocked_subjects_count || 3}
       />
 
-      {/* Modal de Configuração das 3 Matérias Iniciais (Método do Ciclo Contínuo) */}
+      {/* Modal de Configuração ou Reinício das 3 Matérias Iniciais (Método do Ciclo Contínuo) */}
       <GenerateInitialCycleModal
         isOpen={isInitialCycleModalOpen}
         onClose={() => setIsInitialCycleModalOpen(false)}
         onGenerate={generateInitialContinuousCycle}
         catalogSubjects={catalogSubjects}
         catalogNotebooks={catalogNotebooks}
+        isResetMode={activeCycleSubjects.length > 0}
       />
 
       {/* Rodapé da Aplicação com Copyright */}
