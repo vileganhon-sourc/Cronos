@@ -130,10 +130,6 @@ export default function ControleAprendizadoPage() {
       .reduce((sum, r) => sum + (r.solved || 0), 0);
   }, [questionRecords]);
 
-  const refazerErrosCount = useMemo(() => {
-    return catalogNotebooks.filter((nb) => nb.learning_status === 'refazer_erros').length;
-  }, [catalogNotebooks]);
-
   const visibleNotifications = useMemo(() => {
     return evolutionState.notifications.filter(
       (n) => n.id !== 'notif-welcome' && !n.title.toLowerCase().includes('modo evolução')
@@ -151,10 +147,40 @@ export default function ControleAprendizadoPage() {
     setIsExamModalOpen(false);
   };
 
+  // Matérias ativas no Ciclo Contínuo (inicia com 3 prioritárias, expandindo até 6 conforme desempenho)
+  const activeSubjects = useMemo(() => {
+    if (activeCycleSubjects && activeCycleSubjects.length > 0) {
+      return activeCycleSubjects.map((cs) => {
+        const match = catalogSubjects.find(
+          (s) => s.code.toUpperCase() === (cs.code || '').toUpperCase()
+        );
+        return {
+          code: cs.code || match?.code || 'LP',
+          name: cs.name || match?.name || 'Disciplina',
+          color: cs.color || match?.color || '#8B5CF6',
+          group: cs.subject_group || match?.group || 'Geral',
+          selected_notebook_ids: cs.selected_notebook_ids || [],
+        };
+      });
+    }
+    return catalogSubjects.slice(0, 3).map((s) => ({
+      ...s,
+      selected_notebook_ids: [],
+    }));
+  }, [activeCycleSubjects, catalogSubjects]);
+
   // Estados do formulário de lançamento
   const [selectedSubjectCode, setSelectedSubjectCode] = useState<string>(
-    catalogSubjects[0]?.code || 'LP'
+    activeSubjects[0]?.code || 'LP'
   );
+
+  // Mantém a disciplina selecionada sincronizada com as matérias ativas
+  useEffect(() => {
+    if (activeSubjects.length > 0 && !activeSubjects.some((s) => s.code === selectedSubjectCode)) {
+      setSelectedSubjectCode(activeSubjects[0].code);
+    }
+  }, [activeSubjects, selectedSubjectCode]);
+
   const [selectedNotebookId, setSelectedNotebookId] = useState<string>('');
   const [accuracyInput, setAccuracyInput] = useState<string>('');
   const [expandedHistories, setExpandedHistories] = useState<Record<string, boolean>>({});
@@ -173,25 +199,71 @@ export default function ControleAprendizadoPage() {
   const [filterSubjectCode, setFilterSubjectCode] = useState<string>('TODAS');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
+  // Cadernos ativos no Ciclo Contínuo (apenas das disciplinas ativas e conforme o avanço sequencial do método)
+  const cycleNotebooks = useMemo(() => {
+    const activeSubjectCodes = new Set(activeSubjects.map((s) => s.code.toUpperCase()));
+
+    return catalogNotebooks.filter((nb) => {
+      const code = nb.subject_code.toUpperCase();
+      if (!activeSubjectCodes.has(code)) return false;
+
+      // No modo pós-edital, todos os cadernos das matérias ativas ficam visíveis
+      if (studyMode === 'pos_edital') return true;
+
+      const subjectConfig = activeSubjects.find((s) => s.code.toUpperCase() === code);
+      const selectedIds = subjectConfig?.selected_notebook_ids || [];
+      const unlockedCap = evolutionState.unlocked_notebooks_per_subject?.[code] || 5;
+
+      // 1. Caderno explicitamente selecionado no ciclo contínuo
+      if (selectedIds.includes(nb.id)) return true;
+
+      // 2. Caderno resultante de agrupamento (CAAN - Maestria)
+      if (nb.is_grouped) return true;
+
+      // 3. Caderno com histórico de estudo ou pendência ativa
+      if (
+        (nb.pass_count || 0) > 0 ||
+        nb.learning_status === 'refazer_erros' ||
+        nb.learning_status === 'stand_by' ||
+        typeof nb.accuracy_percentage === 'number'
+      ) {
+        return true;
+      }
+
+      // 4. Caderno dentro do limite sequencial desbloqueado pela esteira
+      if (typeof nb.display_order === 'number' && nb.display_order <= unlockedCap) {
+        return true;
+      }
+
+      return false;
+    });
+  }, [catalogNotebooks, activeSubjects, studyMode, evolutionState.unlocked_notebooks_per_subject]);
+
+  // Contagem de erros pendentes restrita ao ciclo contínuo
+  const refazerErrosCount = useMemo(() => {
+    return cycleNotebooks.filter((nb) => nb.learning_status === 'refazer_erros').length;
+  }, [cycleNotebooks]);
+
   // Cadernos da matéria selecionada para o formulário
   const availableSubjectNotebooks = useMemo(() => {
-    return catalogNotebooks
+    return cycleNotebooks
       .filter((nb) => nb.subject_code === selectedSubjectCode)
       .sort((a, b) => a.display_order - b.display_order);
-  }, [catalogNotebooks, selectedSubjectCode]);
+  }, [cycleNotebooks, selectedSubjectCode]);
 
   // Metadados da matéria ativa e sua fase metodológica
   const activeSubject = useMemo(() => {
     return (
-      catalogSubjects.find((s) => s.code === selectedSubjectCode) ||
-      catalogSubjects[0] || {
+      activeSubjects.find((s) => s.code === selectedSubjectCode) ||
+      activeSubjects[0] || {
         code: 'LP',
         name: 'Língua Portuguesa',
         color: '#8B5CF6',
         group: 'Linguagem',
+        selected_notebook_ids: [],
       }
     );
-  }, [catalogSubjects, selectedSubjectCode]);
+  }, [activeSubjects, selectedSubjectCode]);
 
   const activePhase: SubjectMethodPhase = useMemo(() => {
     return getSubjectPhase(selectedSubjectCode);
@@ -294,7 +366,7 @@ export default function ControleAprendizadoPage() {
 
   // Cadernos filtrados para a Esteira Visual
   const displayedNotebooks = useMemo(() => {
-    return catalogNotebooks.filter((nb) => {
+    return cycleNotebooks.filter((nb) => {
       const matchSubject =
         filterSubjectCode === 'TODAS' || nb.subject_code === filterSubjectCode;
       const matchQuery =
@@ -303,7 +375,7 @@ export default function ControleAprendizadoPage() {
         nb.topics.toLowerCase().includes(searchQuery.toLowerCase());
       return matchSubject && matchQuery;
     });
-  }, [catalogNotebooks, filterSubjectCode, searchQuery]);
+  }, [cycleNotebooks, filterSubjectCode, searchQuery]);
 
   // Separação por status da esteira
   const standByNotebooks = useMemo(
@@ -355,15 +427,15 @@ export default function ControleAprendizadoPage() {
 
   // Métricas Globais para os KPI Cards
   const stats = useMemo(() => {
-    const total = catalogNotebooks.length;
-    const emEstudo = catalogNotebooks.filter(
+    const total = cycleNotebooks.length;
+    const emEstudo = cycleNotebooks.filter(
       (nb) => !nb.learning_status || nb.learning_status === 'em_estudo' || nb.learning_status === 'novo'
     ).length;
-    const refazerErros = catalogNotebooks.filter((nb) => nb.learning_status === 'refazer_erros').length;
-    const standBy = catalogNotebooks.filter((nb) => nb.learning_status === 'stand_by').length;
-    const agrupados = catalogNotebooks.filter((nb) => (nb.group_level || 0) > 0).length;
+    const refazerErros = cycleNotebooks.filter((nb) => nb.learning_status === 'refazer_erros').length;
+    const standBy = cycleNotebooks.filter((nb) => nb.learning_status === 'stand_by').length;
+    const agrupados = cycleNotebooks.filter((nb) => (nb.group_level || 0) > 0).length;
 
-    const evaluatedNotebooks = catalogNotebooks.filter((nb) => typeof nb.accuracy_percentage === 'number');
+    const evaluatedNotebooks = cycleNotebooks.filter((nb) => typeof nb.accuracy_percentage === 'number');
     const avgAccuracy = evaluatedNotebooks.length > 0
       ? Math.round(
           evaluatedNotebooks.reduce((acc, nb) => acc + (nb.accuracy_percentage || 0), 0) /
@@ -379,7 +451,7 @@ export default function ControleAprendizadoPage() {
       agrupados,
       avgAccuracy,
     };
-  }, [catalogNotebooks]);
+  }, [cycleNotebooks]);
 
   // Previsão da Diretriz Pedagógica Dinâmica conforme digitação no formulário
   const parsedAccuracyInput = parseFloat(accuracyInput.replace(',', '.'));
@@ -849,8 +921,8 @@ export default function ControleAprendizadoPage() {
           </div>
 
           {/* Grid de Disciplinas com Badges de Fase */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-2">
-            {catalogSubjects.map((sub) => {
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {activeSubjects.map((sub) => {
               const isSelected = selectedSubjectCode === sub.code;
               const subPhase = getSubjectPhase(sub.code);
               const phaseCfg = PHASE_CONFIG[subPhase] || PHASE_CONFIG.bereano;
@@ -911,7 +983,7 @@ export default function ControleAprendizadoPage() {
               messages={subjectChatMessages}
               onConfirmTecAction={confirmTecAction}
               onOpenInitialCycleModal={() => setIsInitialCycleModalOpen(true)}
-              activeCycleSubjectsCount={activeCycleSubjects.length}
+              activeCycleSubjectsCount={activeSubjects.length}
               catalogSubjectsCount={catalogSubjects.length}
               unresolvedErrorsCount={refazerErrosCount}
             />
@@ -1176,8 +1248,8 @@ export default function ControleAprendizadoPage() {
                 onChange={(e) => setFilterSubjectCode(e.target.value)}
                 className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold text-white focus:border-primary focus:outline-none cursor-pointer"
               >
-                <option value="TODAS">Todas as Disciplinas</option>
-                {catalogSubjects.map((s) => (
+                <option value="TODAS">Todas as Disciplinas Ativas ({activeSubjects.length})</option>
+                {activeSubjects.map((s) => (
                   <option key={s.code} value={s.code}>
                     {s.code} - {s.name}
                   </option>
@@ -1294,7 +1366,9 @@ export default function ControleAprendizadoPage() {
                 const isExpanded = expandedHistories[nb.id];
                 const isSelectedInForm = selectedNotebookId === nb.id;
 
-                const subjectMeta = catalogSubjects.find((s) => s.code === nb.subject_code);
+                const subjectMeta =
+                  activeSubjects.find((s) => s.code === nb.subject_code) ||
+                  catalogSubjects.find((s) => s.code === nb.subject_code);
                 const subColor = subjectMeta?.color || '#8B5CF6';
                 const subjectCap = studyMode === 'pos_edital' ? 30 : (evolutionState.unlocked_notebooks_per_subject?.[nb.subject_code] || 5);
                 const isLocked = studyMode === 'pos_edital' ? false : (!nb.group_level && nb.display_order > subjectCap);
