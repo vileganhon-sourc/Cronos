@@ -6,6 +6,7 @@ import { StudyTimer } from '@/components/timer/StudyTimer';
 import { ActiveCycleQueue } from '@/components/cycle/ActiveCycleQueue';
 import { QuestionsModal } from '@/components/modals/QuestionsModal';
 import { CycleCompletedModal } from '@/components/modals/CycleCompletedModal';
+import { GenerateInitialCycleModal } from '@/components/modals/GenerateInitialCycleModal';
 import { Footer } from '@/components/layout/Footer';
 import { CycleSubject } from '@/types/database';
 import { createClient } from '@/lib/supabase/client';
@@ -19,6 +20,7 @@ export default function Home() {
     setActiveStudyCycleNumber,
     activeCycle,
     activeCycleSubjects,
+    catalogSubjects,
     catalogNotebooks,
     soundEnabled,
     toggleSound,
@@ -28,6 +30,7 @@ export default function Home() {
     assignNotebookToBlock,
     getLastStudiedNotebookForSubject,
     getNextNotebookForSubject,
+    generateInitialContinuousCycle,
   } = useStudyContext();
 
   const [currentPointerId, setCurrentPointerId] = useState<string | null>(null);
@@ -39,6 +42,7 @@ export default function Home() {
   // Modais
   const [isQuestionsModalOpen, setIsQuestionsModalOpen] = useState<boolean>(false);
   const [isVictoryModalOpen, setIsVictoryModalOpen] = useState<boolean>(false);
+  const [isInitialCycleModalOpen, setIsInitialCycleModalOpen] = useState<boolean>(false);
 
   // Sincroniza o ponteiro com a lista de matérias do ciclo ativo
   useEffect(() => {
@@ -250,10 +254,10 @@ export default function Home() {
           />
         </section>
 
-        {/* ELEMENTO 2: Fila do Ciclo Ativo */}
-        <section aria-label="Controle de Ciclos">
+        {/* ELEMENTO 2: Fila do Ciclo Contínuo */}
+        <section aria-label="Fila do Ciclo Contínuo">
           <ActiveCycleQueue
-            cycleName="Controle de Ciclos"
+            cycleName="Fila do Ciclo Contínuo"
             subjects={activeCycleSubjects}
             currentPointerId={currentPointerId}
             onSelectSubject={(subject) => setCurrentPointerId(subject.id)}
@@ -265,6 +269,7 @@ export default function Home() {
             selectedNotebookCode={currentNotebookCode}
             notebooks={catalogNotebooks}
             getLastStudiedNotebookForSubject={getLastStudiedNotebookForSubject}
+            onOpenInitialCycleModal={() => setIsInitialCycleModalOpen(true)}
           />
         </section>
       </div>
@@ -298,6 +303,15 @@ export default function Home() {
             : null
         }
         onAdvanceToNextCycle={handleAdvanceToNextCycle}
+      />
+
+      {/* Modal de Configuração das 3 Matérias Iniciais (Método do Ciclo Contínuo) */}
+      <GenerateInitialCycleModal
+        isOpen={isInitialCycleModalOpen}
+        onClose={() => setIsInitialCycleModalOpen(false)}
+        onGenerate={generateInitialContinuousCycle}
+        catalogSubjects={catalogSubjects}
+        catalogNotebooks={catalogNotebooks}
       />
 
       {/* Rodapé da Aplicação com Copyright */}

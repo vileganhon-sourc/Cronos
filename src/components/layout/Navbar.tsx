@@ -115,19 +115,7 @@ export function Navbar({
               Controle de Aprendizado
             </Link>
 
-            {/* 3. Configurar Ciclos */}
-            <Link
-              href="/configurar-ciclos"
-              className={`whitespace-nowrap shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                pathname === '/configurar-ciclos'
-                  ? 'bg-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.35)]'
-                  : 'text-slate-400 hover:text-white hover:bg-background-elevated'
-              }`}
-            >
-              Configurar Ciclos
-            </Link>
-
-            {/* 4. Matérias e Cadernos */}
+            {/* 3. Matérias e Cadernos */}
             <Link
               href="/cadernos"
               className={`whitespace-nowrap shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
@@ -264,7 +252,7 @@ export function Navbar({
 
                     <div className="mt-2 pt-2 border-t border-border/50 text-center space-y-0.5">
                       <p className="text-[10px] font-mono text-slate-400">
-                        © 2026 Cronos <span className="text-primary-light">v1.2.6</span>
+                        © 2026 Cronos <span className="text-primary-light">v1.2.7</span>
                       </p>
                       <p className="text-[9px] text-slate-500">
                         Desenvolvido por <span className="text-slate-300">Daniel Espíndola</span>
@@ -285,7 +273,7 @@ export function Navbar({
         aria-label="Navegação Mobile"
         className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border/80 bg-[#0E0C18]/95 backdrop-blur-lg px-2 py-2 shadow-[0_-4px_25px_rgba(0,0,0,0.7)]"
       >
-        <div className="grid grid-cols-5 items-center justify-around gap-1">
+        <div className="grid grid-cols-4 items-center justify-around gap-1">
           {/* 1. Estudo Diário */}
           <Link
             href="/"
@@ -312,20 +300,7 @@ export function Navbar({
             <span className="text-[10px] tracking-tight mt-1 font-bold">Aprendizado</span>
           </Link>
 
-          {/* 3. Configurar Ciclos */}
-          <Link
-            href="/configurar-ciclos"
-            className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl min-h-[52px] transition active:scale-95 ${
-              pathname === '/configurar-ciclos'
-                ? 'text-primary-light font-extrabold bg-primary/15 ring-1 ring-primary/40 shadow-[0_0_12px_rgba(139,92,246,0.3)]'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <RotateCw className={`h-5 w-5 ${pathname === '/configurar-ciclos' ? 'text-primary-light' : ''}`} />
-            <span className="text-[10px] tracking-tight mt-1 font-bold">Ciclos</span>
-          </Link>
-
-          {/* 4. Matérias e Cadernos */}
+          {/* 3. Matérias e Cadernos */}
           <Link
             href="/cadernos"
             className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl min-h-[52px] transition active:scale-95 ${
@@ -338,7 +313,7 @@ export function Navbar({
             <span className="text-[10px] tracking-tight mt-1 font-bold">Cadernos</span>
           </Link>
 
-          {/* 5. Desempenho */}
+          {/* 4. Desempenho */}
           <Link
             href="/desempenho"
             className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl min-h-[52px] transition active:scale-95 ${

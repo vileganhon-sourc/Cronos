@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Eye, EyeOff, Lock, RotateCw, BookOpen, Pencil } from 'lucide-react';
+import { Check, Eye, EyeOff, Lock, RotateCw, BookOpen, Pencil, Sparkles } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 import { NotebookItem } from '@/data/initialNotebooks';
 import { resolveSubjectCode, useStudyContext } from '@/context/StudyContext';
@@ -29,6 +29,7 @@ interface ActiveCycleQueueProps {
     subjectCode: string,
     currentCycleNumber?: number
   ) => string | null;
+  onOpenInitialCycleModal?: () => void;
 }
 
 export function ActiveCycleQueue({
@@ -44,6 +45,7 @@ export function ActiveCycleQueue({
   selectedNotebookCode,
   notebooks = [],
   getLastStudiedNotebookForSubject,
+  onOpenInitialCycleModal,
 }: ActiveCycleQueueProps) {
   const { assignNotebookToBlock, activeStudyCycleNumber } = useStudyContext();
 
@@ -80,77 +82,54 @@ export function ActiveCycleQueue({
 
   return (
     <div className="w-full rounded-2xl border border-border bg-background-card p-4 sm:p-6 shadow-xl transition-all">
-      {/* Topo do Elemento: Título 'Controle de Ciclos' com Ícone e Ações */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
+      {/* Topo do Elemento: Título 'Fila do Ciclo Contínuo' com Ações */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border/60">
         <div className="flex items-center gap-2">
           <RotateCw className="h-5 w-5 text-primary-light shrink-0" />
           <h2 className="text-base sm:text-lg font-bold tracking-wide text-slate-100">
-            Controle de Ciclos
+            Fila do Ciclo Contínuo
           </h2>
+          {totalSubjects > 0 && (
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/20 text-primary-light border border-primary/30">
+              {totalSubjects} {totalSubjects === 1 ? 'matéria ativa' : 'matérias ativas'}
+            </span>
+          )}
         </div>
 
-        {/* Toggle Ocultar Concluídas (HU-08) */}
-        <button
-          onClick={onToggleHideCompleted}
-          className="flex items-center gap-1.5 rounded-xl border border-border bg-background/60 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-border-hover hover:text-white active:scale-95"
-        >
-          {hideCompleted ? (
-            <>
-              <Eye className="h-3.5 w-3.5 text-slate-400" />
-              <span>Mostrar Concluídas</span>
-            </>
-          ) : (
-            <>
-              <EyeOff className="h-3.5 w-3.5 text-slate-400" />
-              <span>Ocultar Concluídas</span>
-            </>
+        <div className="flex items-center gap-2">
+          {onOpenInitialCycleModal && (
+            <button
+              onClick={onOpenInitialCycleModal}
+              title="Configurar 3 matérias iniciais do Ciclo Contínuo"
+              className="flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary-light transition hover:bg-primary/20 hover:border-primary/50 active:scale-95"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">3 Matérias Iniciais</span>
+            </button>
           )}
-        </button>
+
+          {/* Toggle Ocultar Concluídas (HU-08) */}
+          <button
+            onClick={onToggleHideCompleted}
+            className="flex items-center gap-1.5 rounded-xl border border-border bg-background/60 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-border-hover hover:text-white active:scale-95"
+          >
+            {hideCompleted ? (
+              <>
+                <Eye className="h-3.5 w-3.5 text-slate-400" />
+                <span>Mostrar Concluídas</span>
+              </>
+            ) : (
+              <>
+                <EyeOff className="h-3.5 w-3.5 text-slate-400" />
+                <span>Ocultar Concluídas</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
-      {/* Botões dos Ciclos: Ciclo 1, Ciclo 2 e Ciclo 3 ABAIXO do texto */}
-      {cycles && cycles.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-border/60 pb-3.5 overflow-x-auto">
-          {cycles.map((c) => {
-            const isSelected = c.cycle_number === activeCycleNumber;
-            // Bloqueia outros ciclos apenas se o ciclo atual já foi iniciado e ainda não concluído
-            const isLockedDueToProgress = isCurrentCycleStarted && !isSelected;
-            const canSelect = !isLockedDueToProgress;
-
-            return (
-              <button
-                key={c.id}
-                disabled={!canSelect}
-                onClick={() => canSelect && onSelectCycle?.(c.cycle_number)}
-                title={
-                  isSelected
-                    ? `Ciclo ${c.cycle_number} selecionado`
-                    : isLockedDueToProgress
-                    ? 'Ciclo iniciado: conclua todas as matérias e blocos deste ciclo para escolher um novo ciclo'
-                    : `Escolher Ciclo ${c.cycle_number}`
-                }
-                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-95 whitespace-nowrap min-h-[36px] ${
-                  isSelected
-                    ? 'bg-primary text-white shadow-md shadow-primary/30 ring-1 ring-primary-light'
-                    : canSelect
-                    ? 'border border-border bg-background/50 text-slate-300 hover:border-border-hover hover:text-white'
-                    : 'border border-border/40 bg-background/30 text-slate-500 cursor-not-allowed opacity-50'
-                }`}
-              >
-                <span>Ciclo {c.cycle_number}</span>
-                {isLockedDueToProgress ? (
-                  <Lock className="h-3 w-3 text-slate-500" />
-                ) : c.is_completed ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-400 stroke-[3]" />
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Dica de interação mobile */}
-      <div className="mb-3 text-[11px] text-slate-400 flex items-center justify-between">
+      {/* Dica de interação */}
+      <div className="my-3 text-[11px] text-slate-400 flex items-center justify-between">
         <span>Toque na matéria para selecionar no cronômetro</span>
         <span className="hidden sm:inline-block text-primary-light">Dica: clique nos blocos concluídos para trocar o caderno</span>
       </div>
@@ -158,11 +137,44 @@ export function ActiveCycleQueue({
       {/* Lista de Cards de Matérias */}
       <div className="flex flex-col gap-3.5">
         {filteredSubjects.length === 0 ? (
-          <div className="py-8 text-center text-sm text-slate-400">
-            {totalSubjects === 0
-              ? 'Nenhuma disciplina incluída neste ciclo. Configure em "Configurar Ciclos".'
-              : 'Todas as matérias deste ciclo foram concluídas! 🎉'}
-          </div>
+          totalSubjects === 0 ? (
+            <div className="py-10 px-4 sm:px-6 rounded-2xl border border-dashed border-border/80 bg-background/40 flex flex-col items-center justify-center text-center space-y-4">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/20 text-primary-light ring-1 ring-primary/40 shadow-inner">
+                <Sparkles className="h-6 w-6 text-primary-light" />
+              </div>
+              <div className="space-y-1.5 max-w-md">
+                <h3 className="text-base font-bold text-white">
+                  Fila do Ciclo Contínuo Vazia
+                </h3>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Abençoado, para iniciar sua preparação sem sobrecarga, o Método do Ciclo Contínuo inicia com <strong className="text-white font-semibold">3 disciplinas prioritárias</strong> e 5 cadernos sequenciais para cada uma.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                {onOpenInitialCycleModal && (
+                  <button
+                    type="button"
+                    onClick={onOpenInitialCycleModal}
+                    className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-primary to-primary-hover px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-primary/25 ring-1 ring-primary-light transition hover:opacity-95 active:scale-95"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    <span>🚀 Escolher 3 Matérias Iniciais</span>
+                  </button>
+                )}
+                <a
+                  href="/cadernos"
+                  className="flex items-center gap-2 rounded-xl border border-border bg-background-card px-4 py-2.5 text-xs font-bold text-slate-200 transition hover:border-border-hover hover:text-white active:scale-95"
+                >
+                  <BookOpen className="h-4 w-4 text-primary-light" />
+                  <span>Cadastrar Matérias e Cadernos</span>
+                </a>
+              </div>
+            </div>
+          ) : (
+            <div className="py-8 text-center text-sm text-slate-400">
+              Todas as matérias da fila foram concluídas! Parabéns pelo empenho, abençoado! 🎉
+            </div>
+          )
         ) : (
           filteredSubjects.map((subject) => {
             const isPointer = subject.id === currentPointerId;
