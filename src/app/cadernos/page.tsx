@@ -5,6 +5,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { QuestionsModal } from '@/components/modals/QuestionsModal';
 import { EditSubjectModal } from '@/components/modals/EditSubjectModal';
+import { GenerateInitialCycleModal } from '@/components/modals/GenerateInitialCycleModal';
 import { useStudyContext, CatalogSubject } from '@/context/StudyContext';
 import {
   BookOpen,
@@ -61,7 +62,10 @@ export default function CadernosPage() {
     updateNotebookQuestions,
     deleteCatalogNotebook,
     resetAllDefaults,
+    generateInitialContinuousCycle,
   } = useStudyContext();
+
+  const [isInitialCycleModalOpen, setIsInitialCycleModalOpen] = useState(false);
 
   const openQuestionsModal = (subjectCode?: string, notebookId?: string) => {
     if (subjectCode) {
@@ -200,8 +204,19 @@ export default function CadernosPage() {
               </h1>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <button
+                type="button"
+                onClick={() => setIsInitialCycleModalOpen(true)}
+                className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-emerald-600/25 transition active:scale-95"
+                title="Gera o Ciclo 1 com 3 matérias à sua escolha e os 5 cadernos sequenciais de cada"
+              >
+                <Sparkles className="h-4 w-4 text-amber-300" />
+                <span>Gerar Ciclo Inicial (3 Matérias)</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setIsAddSubjectModalOpen(true)}
                 className="flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-primary/30 transition hover:bg-primary-hover active:scale-95"
               >
@@ -742,6 +757,15 @@ export default function CadernosPage() {
         onClose={() => setIsQuestionsModalOpen(false)}
         selectedSubjectId={selectedSubjectIdForModal}
         selectedNotebookId={selectedNotebookIdForModal}
+      />
+
+      {/* Modal de Geração do Ciclo Inicial do Ciclo Contínuo */}
+      <GenerateInitialCycleModal
+        isOpen={isInitialCycleModalOpen}
+        onClose={() => setIsInitialCycleModalOpen(false)}
+        onGenerate={(codes) => generateInitialContinuousCycle(codes)}
+        catalogSubjects={catalogSubjects}
+        catalogNotebooks={catalogNotebooks}
       />
 
       {/* Rodapé com Copyright */}

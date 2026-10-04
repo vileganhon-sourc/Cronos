@@ -101,11 +101,20 @@ export const INITIAL_EVOLUTION_STATE: EvolutionState = {
 
 export const INITIAL_SUBJECT_MESSAGES: SubjectChatMessage[] = [
   {
+    id: 'msg-welcome-geral',
+    subject_code: 'TODAS',
+    sender: 'mentor',
+    sender_name: 'Mentor Cronos',
+    message: 'Olá, abençoado! Seja muito bem-vindo ao Cronos no Método do Ciclo Contínuo. Seu foco inicial é cumprir os blocos líquidos no cronômetro e resolver os cadernos sequenciais no TEC Concursos lendo atentamente os comentários das questões para extrair a teoria e calibrar sua retenção.',
+    type: 'chat_geral',
+    created_at: new Date().toISOString(),
+  },
+  {
     id: 'msg-welcome-lp',
     subject_code: 'LP',
     sender: 'mentor',
     sender_name: 'Mentor Cronos',
-    message: 'Olá! Seja muito bem-vindo à jornada de Língua Portuguesa na Fase Bereano. Seu foco inicial é desbravar os cadernos sequenciais lendo atentamente os comentários das questões para extrair e consolidar a teoria. Os primeiros 5 cadernos estão liberados para você iniciar!',
+    message: 'Olá, abençoado! Bem-vindo ao estudo de Língua Portuguesa no Método do Ciclo Contínuo. Resolva a bateria sequencial de cadernos no TEC Concursos e lance seu percentual de acerto após cada caderno para mantermos seu alto rendimento!',
     type: 'chat_geral',
     created_at: new Date().toISOString(),
   },
@@ -114,7 +123,7 @@ export const INITIAL_SUBJECT_MESSAGES: SubjectChatMessage[] = [
     subject_code: 'DA',
     sender: 'mentor',
     sender_name: 'Mentor Cronos',
-    message: 'Olá! Bem-vindo a Direito Administrativo na Fase Bereano. Desbrave cada bateria com calma, extraindo a doutrina e a jurisprudência pelos comentários no TEC Concursos. Lance seu percentual após cada caderno!',
+    message: 'Olá, abençoado! Bem-vindo a Direito Administrativo no Método do Ciclo Contínuo. Desbrave cada bateria com calma, extraindo a doutrina e a jurisprudência pelos comentários no TEC Concursos. Lance seu percentual após cada caderno!',
     type: 'chat_geral',
     created_at: new Date().toISOString(),
   },
@@ -123,7 +132,7 @@ export const INITIAL_SUBJECT_MESSAGES: SubjectChatMessage[] = [
     subject_code: 'DC',
     sender: 'mentor',
     sender_name: 'Mentor Cronos',
-    message: 'Olá! Bem-vindo a Direito Constitucional na Fase Bereano. Resolva as questões sequencialmente na ordem dos cadernos e registre seu desempenho para acompanharmos sua evolução rumo a Discípulo e Obreiro Aprovado!',
+    message: 'Olá, abençoado! Bem-vindo a Direito Constitucional no Método do Ciclo Contínuo. Resolva as questões sequencialmente na ordem dos cadernos e registre seu desempenho para calibrarmos seu avanço!',
     type: 'chat_geral',
     created_at: new Date().toISOString(),
   },
@@ -300,6 +309,8 @@ interface StudyContextType {
     metadata?: SubjectChatMessage['metadata']
   ) => void;
   confirmTecAction: (messageId: string) => void;
+  // Geração do Ciclo Inicial (Método do Ciclo Contínuo)
+  generateInitialContinuousCycle: (chosenSubjectCodes: string[]) => Promise<void>;
 }
 
 const StudyContext = createContext<StudyContextType | undefined>(undefined);
@@ -2117,9 +2128,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
                   {
                     id: `notif-discipulo-${Date.now()}`,
                     type: 'fase_metodologica',
-                    title: `🛡️ Nova Fase: DISCÍPULO em ${subName}!`,
-                    message: `Você completou a 1ª passada nos 30 cadernos sequenciais de ${subName}. A teoria dos comentários foi construída com sucesso!`,
-                    reward_text: `Fase Discípulo Desbloqueada`,
+                    title: `🛡️ Nova Fase: 2ª Passagem (Refinamento) em ${subName}!`,
+                    message: `Abençoado, você completou a 1ª passada nos cadernos sequenciais de ${subName}. A teoria dos comentários foi construída com sucesso!`,
+                    reward_text: `2ª Passagem Desbloqueada`,
                     created_at: new Date().toISOString(),
                     read: false,
                   },
@@ -2132,7 +2143,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
                 subject_code: code,
                 sender: 'mentor',
                 sender_name: 'Mentor Cronos',
-                message: `Parabéns! Você concluiu a 1ª bateria completa nos 30 cadernos de ${subName} e evoluiu para DISCÍPULO! Agora refinaremos erros e repetiremos cadernos sequencialmente para elevar o aproveitamento rumo ao Stand By (≥90%).`,
+                message: `Parabéns, abençoado! Você concluiu a 1ª bateria completa nos cadernos de ${subName} e evoluiu para a 2ª Passagem (Refinamento)! Agora refinaremos erros e repetiremos cadernos sequencialmente no Método do Ciclo Contínuo para elevar o aproveitamento rumo ao Stand By (≥90%).`,
                 type: 'mudanca_fase',
                 metadata: {
                   previous_phase: 'bereano',
@@ -2400,23 +2411,6 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
       setSubjectChatMessages((prev) => [newMsg, ...prev]);
       syncChatMessageToSupabase(newMsg);
-
-      if (sender === 'aluno') {
-        setTimeout(() => {
-          const mentorReply: SubjectChatMessage = {
-            id: `msg-reply-${Date.now()}`,
-            user_id: userId || undefined,
-            subject_code: code,
-            sender: 'mentor',
-            sender_name: 'Mentor Cronos',
-            message: `Anotação registrada com sucesso no seu diário de ${subName}! Mantenha o foco na resolução dos cadernos sequenciais e na leitura cuidadosa dos comentários.`,
-            type: 'chat_geral',
-            created_at: new Date().toISOString(),
-          };
-          setSubjectChatMessages((prev) => [mentorReply, ...prev]);
-          syncChatMessageToSupabase(mentorReply);
-        }, 600);
-      }
     },
     [userId, catalogSubjects, syncChatMessageToSupabase]
   );
@@ -2483,6 +2477,140 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       });
     },
     [userId, supabase, isUUID, syncChatMessageToSupabase]
+  );
+
+  const generateInitialContinuousCycle = useCallback(
+    async (chosenSubjectCodes: string[]) => {
+      if (chosenSubjectCodes.length !== 3) {
+        console.warn('Método do Ciclo Contínuo requer exatamente 3 disciplinas iniciais.');
+        return;
+      }
+
+      // 1. Localiza as 3 matérias no catálogo do acervo
+      const selectedSubjects = catalogSubjects.filter((s) =>
+        chosenSubjectCodes.map((c) => c.toUpperCase()).includes(s.code.toUpperCase())
+      );
+
+      // 2. Para cada uma das 3 matérias, busca os 5 primeiros cadernos sequenciais
+      const cycle1Subjects: CycleSubjectItem[] = selectedSubjects.map((sub, idx) => {
+        const subNotebooks = catalogNotebooks
+          .filter((nb) => nb.subject_code.toUpperCase() === sub.code.toUpperCase())
+          .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
+
+        // Pega até os 5 primeiros cadernos em ordem
+        const initial5 = subNotebooks.slice(0, 5);
+        const assignedIds = initial5.map((nb) => nb.id);
+
+        return {
+          id: `cs-${Date.now()}-1-${idx + 1}`,
+          code: sub.code,
+          name: sub.name,
+          group: sub.group,
+          color: sub.color,
+          blocks: 4,
+          block_minutes: 15,
+          total_minutes: 60,
+          studied_minutes: 0,
+          questions_solved: 0,
+          questions_correct: 0,
+          display_order: idx + 1,
+          assigned_notebooks: assignedIds,
+          selected_notebook_ids: assignedIds,
+        };
+      });
+
+      const newCycle1: StudyCycleConfig = {
+        id: `cycle-${Date.now()}-1`,
+        cycle_number: 1,
+        name: 'Ciclo 1: Ciclo Contínuo Inicial',
+        description: 'Ciclo de largada com 3 disciplinas prioritárias e 5 cadernos sequenciais cada.',
+        is_unlocked: true,
+        is_completed: false,
+        subjects: cycle1Subjects,
+      };
+
+      setCycles((prev) => {
+        const otherCycles = prev.filter((c) => c.cycle_number !== 1);
+        return [newCycle1, ...otherCycles].sort((a, b) => a.cycle_number - b.cycle_number);
+      });
+      setActiveStudyCycleNumberState(1);
+
+      // Atualiza o cache local
+      const userStorage = getStorageKeys(userId);
+      try {
+        localStorage.setItem(userStorage.CYCLES, JSON.stringify([newCycle1]));
+        localStorage.setItem(userStorage.ACTIVE_CYCLE_NUM, '1');
+      } catch {}
+
+      // 3. Persistência em nuvem no Supabase
+      if (userId && isUUID(userId)) {
+        try {
+          const { data: dbCycle } = await supabase
+            .from('study_cycles')
+            .select('id')
+            .eq('user_id', userId)
+            .eq('cycle_number', 1)
+            .maybeSingle();
+
+          let cycleId = dbCycle?.id;
+          if (!cycleId) {
+            const { data: createdCycle } = await supabase
+              .from('study_cycles')
+              .insert({
+                user_id: userId,
+                cycle_number: 1,
+                name: 'Ciclo 1: Ciclo Contínuo Inicial',
+                description: 'Ciclo de largada com 3 disciplinas prioritárias e 5 cadernos sequenciais cada.',
+                is_unlocked: true,
+                is_completed: false,
+              })
+              .select('id')
+              .single();
+            cycleId = createdCycle?.id;
+          }
+
+          if (cycleId) {
+            await supabase.from('cycle_subjects').delete().eq('cycle_id', cycleId).eq('user_id', userId);
+
+            const subjectsToInsert = cycle1Subjects.map((sub, idx) => ({
+              user_id: userId,
+              cycle_id: cycleId,
+              name: sub.name,
+              subject_group: sub.group,
+              color: sub.color,
+              allocated_minutes: sub.total_minutes,
+              studied_minutes: 0,
+              display_order: idx + 1,
+              notes: JSON.stringify({
+                code: sub.code,
+                block_minutes: sub.block_minutes,
+                assigned_notebooks: sub.assigned_notebooks,
+              }),
+            }));
+
+            await supabase.from('cycle_subjects').insert(subjectsToInsert);
+          }
+        } catch (err) {
+          console.error('Erro ao sincronizar Ciclo 1 gerado no Supabase:', err);
+        }
+      }
+
+      // 4. Emite mensagem no Feed do Mentor orientando o abençoado
+      const firstSub = selectedSubjects[0];
+      const welcomeMsg: SubjectChatMessage = {
+        id: `msg-generated-${Date.now()}`,
+        user_id: userId || undefined,
+        subject_code: firstSub ? firstSub.code : 'TODAS',
+        sender: 'mentor',
+        sender_name: 'Mentor Cronos',
+        message: `Abençoado, seu Ciclo 1 foi gerado com sucesso no Método do Ciclo Contínuo! Foram selecionadas 3 disciplinas (${selectedSubjects.map((s) => s.code).join(', ')}) com os 5 primeiros cadernos sequenciais de cada uma. Sua primeira matéria da fila é ${firstSub?.name || 'sua disciplina inicial'}. Inicie seu bloco no cronômetro e resolva o Caderno 01 no TEC Concursos!`,
+        type: 'chat_geral',
+        created_at: new Date().toISOString(),
+      };
+      setSubjectChatMessages((prev) => [welcomeMsg, ...prev]);
+      syncChatMessageToSupabase(welcomeMsg);
+    },
+    [catalogSubjects, catalogNotebooks, userId, isUUID, supabase, syncChatMessageToSupabase]
   );
 
   const getSubjectPhase = useCallback(
@@ -3287,6 +3415,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         subjectChatMessages,
         sendSubjectChatMessage,
         confirmTecAction,
+        // Geração do Ciclo Inicial
+        generateInitialContinuousCycle,
       }}
     >
       {children}

@@ -55,7 +55,7 @@ export default function LoginPage() {
             .maybeSingle();
 
           if (profile?.role === 'admin' || profile?.is_approved === true) {
-            router.push('/');
+            router.push('/controle-aprendizado');
           } else {
             router.push('/aguardando-aprovacao');
           }
@@ -90,13 +90,13 @@ export default function LoginPage() {
             .maybeSingle();
 
           if (profile?.role === 'admin' || profile?.is_approved === true) {
-            router.push('/');
+            router.push('/controle-aprendizado');
           } else {
             router.push('/aguardando-aprovacao');
           }
           router.refresh();
         } else {
-          router.push('/');
+          router.push('/controle-aprendizado');
           router.refresh();
         }
       }
@@ -256,7 +256,7 @@ export default function LoginPage() {
         {/* Rodapé com Copyright */}
         <div className="mt-8 text-center text-xs text-slate-500 space-y-1">
           <p>
-            &copy; 2026 <strong className="text-slate-300 font-semibold">Cronos</strong> <span className="font-mono text-primary-light text-[11px]">v1.2.1</span>
+            &copy; 2026 <strong className="text-slate-300 font-semibold">Cronos</strong> <span className="font-mono text-primary-light text-[11px]">v1.2.6</span>
           </p>
           <p className="text-[11px] text-slate-400">
             Desenvolvido por <strong className="text-slate-300 font-medium">Daniel Espíndola</strong>.

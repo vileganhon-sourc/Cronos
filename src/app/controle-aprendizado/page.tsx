@@ -39,7 +39,9 @@ import {
   Shield,
   MessageSquareText,
   Calendar,
+  Compass,
 } from 'lucide-react';
+import { GenerateInitialCycleModal } from '@/components/modals/GenerateInitialCycleModal';
 
 export default function ControleAprendizadoPage() {
   const [isQuestionsModalOpen, setIsQuestionsModalOpen] = useState(false);
@@ -49,6 +51,7 @@ export default function ControleAprendizadoPage() {
   const {
     catalogSubjects,
     catalogNotebooks,
+    activeCycleSubjects,
     soundEnabled,
     toggleSound,
     studyMode,
@@ -66,7 +69,11 @@ export default function ControleAprendizadoPage() {
     subjectChatMessages,
     sendSubjectChatMessage,
     confirmTecAction,
+    generateInitialContinuousCycle,
   } = useStudyContext();
+
+  const [isInitialCycleModalOpen, setIsInitialCycleModalOpen] = useState(false);
+  const [mobileFocusTab, setMobileFocusTab] = useState<'mentor' | 'lancar' | 'esteira'>('mentor');
 
   // Executa checagem de marcos temporais
   useEffect(() => {
@@ -775,9 +782,53 @@ export default function ControleAprendizadoPage() {
         </div>
 
         {/* ========================================================= */}
+        {/* SEGMENTED CONTROL NO MOBILE (ABAS DE FOCO DO ALUNO)       */}
+        {/* ========================================================= */}
+        <div className="flex lg:hidden items-center p-1.5 rounded-2xl bg-background-elevated/95 border border-border sticky top-16 z-30 shadow-xl backdrop-blur-md gap-1">
+          <button
+            type="button"
+            onClick={() => setMobileFocusTab('mentor')}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-black transition ${
+              mobileFocusTab === 'mentor'
+                ? 'bg-primary text-white shadow-md shadow-primary/30 ring-1 ring-primary-light'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Compass className="h-4 w-4" />
+            <span>1. Mentor</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileFocusTab('lancar')}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-black transition ${
+              mobileFocusTab === 'lancar'
+                ? 'bg-primary text-white shadow-md shadow-primary/30 ring-1 ring-primary-light'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <TrendingUp className="h-4 w-4" />
+            <span>2. Lançar Nota</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileFocusTab('esteira')}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-black transition ${
+              mobileFocusTab === 'esteira'
+                ? 'bg-primary text-white shadow-md shadow-primary/30 ring-1 ring-primary-light'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Layers className="h-4 w-4" />
+            <span>3. Cadernos</span>
+          </button>
+        </div>
+
+        {/* ========================================================= */}
         {/* 3. SELETOR DE DISCIPLINAS & FASES METODOLÓGICAS          */}
         {/* ========================================================= */}
-        <div className="rounded-3xl border border-border bg-background-card p-5 sm:p-6 shadow-xl space-y-4">
+        <div className={`${mobileFocusTab === 'lancar' ? 'block' : 'hidden'} lg:block rounded-3xl border border-border bg-background-card p-5 sm:p-6 shadow-xl space-y-4`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-3">
             <div className="flex items-center gap-2.5">
               <Shield className="h-5 w-5 text-primary-light" />
@@ -786,7 +837,7 @@ export default function ControleAprendizadoPage() {
                   Disciplinas & Fases do Aluno
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Cada matéria evolui em sua própria fase metodológica: Bereano → Discípulo → Obreiro Aprovado → Apologista
+                  Evolução no Método do Ciclo Contínuo: 1ª Passagem → 2ª Passagem (Refinamento) → Agrupamento TEC → Maestria
                 </p>
               </div>
             </div>
@@ -851,20 +902,23 @@ export default function ControleAprendizadoPage() {
         {/* ========================================================= */}
         <div ref={formRef} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Coluna Esquerda: Diálogo Conversacional com o Mentor (7 colunas) */}
-          <div className="lg:col-span-7">
+          <div className={`${mobileFocusTab === 'mentor' ? 'block' : 'hidden'} lg:block lg:col-span-7`}>
             <SubjectMentorChat
               subjectCode={selectedSubjectCode}
               subjectName={activeSubject.name}
               subjectColor={activeSubject.color}
               phase={activePhase}
               messages={subjectChatMessages}
-              onSendMessage={(text) => sendSubjectChatMessage(selectedSubjectCode, text, 'aluno')}
               onConfirmTecAction={confirmTecAction}
+              onOpenInitialCycleModal={() => setIsInitialCycleModalOpen(true)}
+              activeCycleSubjectsCount={activeCycleSubjects.length}
+              catalogSubjectsCount={catalogSubjects.length}
+              unresolvedErrorsCount={refazerErrosCount}
             />
           </div>
 
           {/* Coluna Direita: Lançamento de Desempenho TEC & Diretriz (5 colunas) */}
-          <div className="lg:col-span-5 rounded-3xl border border-border bg-background-card p-5 sm:p-6 shadow-xl space-y-4">
+          <div className={`${mobileFocusTab === 'lancar' ? 'block' : 'hidden'} lg:block lg:col-span-5 rounded-3xl border border-border bg-background-card p-5 sm:p-6 shadow-xl space-y-4`}>
             <div className="flex items-center justify-between border-b border-border/60 pb-3">
               <div className="flex items-center gap-2">
                 <TrendingUp className="h-5 w-5 text-primary-light" />
@@ -930,7 +984,7 @@ export default function ControleAprendizadoPage() {
                       >
                         {(targetNotebook.pass_count || 1) > 1
                           ? `🔁 ${targetNotebook.pass_count}ª Passagem`
-                          : '1ª Passagem (Bereano)'}
+                          : '1ª Passagem (Comentários TEC)'}
                       </span>
                     </div>
 
@@ -1076,19 +1130,19 @@ export default function ControleAprendizadoPage() {
               </div>
             ) : (
               <div className="pt-2 border-t border-border/60 text-xs text-slate-400 space-y-2">
-                <p className="font-semibold text-slate-300">Fases do Aluno no Método Cronos:</p>
+                <p className="font-semibold text-slate-300">Fases do Aluno no Método do Ciclo Contínuo:</p>
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-2">
-                    <span className="font-bold text-amber-300">📜 Bereano:</span> 1ª passada nos 30 cadernos sequenciais lendo comentários.
+                    <span className="font-bold text-amber-300">📜 1ª Passagem:</span> Leitura atenta dos comentários no TEC Concursos para extrair a teoria.
                   </div>
                   <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-2">
-                    <span className="font-bold text-blue-300">🛡️ Discípulo:</span> Repetições sequenciais até colocar cadernos em Stand By (&ge;90%).
+                    <span className="font-bold text-blue-300">🛡️ 2ª Passagem:</span> Repetições sequenciais e refinamento de erros até Stand By (≥90%).
                   </div>
                   <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-2">
-                    <span className="font-bold text-purple-300">⚔️ Obreiro Aprovado:</span> Agrupamento sucessivo de cadernos no TEC Concursos.
+                    <span className="font-bold text-purple-300">⚔️ Agrupamento:</span> Agrupamento sucessivo de cadernos no TEC Concursos.
                   </div>
                   <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-2">
-                    <span className="font-bold text-emerald-300">👑 Apologista:</span> Fusão final em 1 Caderno Mestre da matéria.
+                    <span className="font-bold text-emerald-300">👑 Maestria:</span> Caderno Mestre da disciplina para retenção contínua.
                   </div>
                 </div>
               </div>
@@ -1099,7 +1153,7 @@ export default function ControleAprendizadoPage() {
         {/* ========================================================= */}
         {/* 4. ESTEIRA DE APRENDIZADO & CADERNOS (PIPELINE VISUAL)     */}
         {/* ========================================================= */}
-        <div className="rounded-3xl border border-border bg-background-card p-5 sm:p-7 shadow-xl space-y-6">
+        <div className={`${mobileFocusTab === 'esteira' ? 'block' : 'hidden'} lg:block rounded-3xl border border-border bg-background-card p-5 sm:p-7 shadow-xl space-y-6`}>
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/60 pb-5">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20 text-primary-light">
@@ -1608,6 +1662,15 @@ export default function ControleAprendizadoPage() {
           </div>
         </div>
       )}
+
+      {/* Modal de Geração do Ciclo Inicial do Ciclo Contínuo (3 Matérias + 5 Cadernos Sequenciais) */}
+      <GenerateInitialCycleModal
+        isOpen={isInitialCycleModalOpen}
+        onClose={() => setIsInitialCycleModalOpen(false)}
+        onGenerate={(codes) => generateInitialContinuousCycle(codes)}
+        catalogSubjects={catalogSubjects}
+        catalogNotebooks={catalogNotebooks}
+      />
 
       {/* Rodapé com Copyright */}
       <Footer />
