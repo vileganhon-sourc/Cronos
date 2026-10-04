@@ -167,38 +167,60 @@ export const INITIAL_CYCLES_STATE: StudyCycleConfig[] = [
   {
     id: 'cycle-1',
     cycle_number: 1,
-    name: 'Ciclo 1: Base Essencial de Cadernos',
-    description: 'Resolução massiva de cadernos estruturantes (Língua Portuguesa, Direito Administrativo, Constitucional, Penal e Raciocínio Lógico).',
+    name: 'Ciclo 1: Ciclo Contínuo',
+    description: 'Resolução sequencial de cadernos no Método do Ciclo Contínuo com 3 disciplinas iniciais prioritárias.',
     is_unlocked: true,
     is_completed: false,
     subjects: [
-      { id: 'cs-1', code: 'LP', name: 'Língua Portuguesa (LP)', group: 'Linguagem', color: '#8B5CF6', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 1 },
-      { id: 'cs-4', code: 'RL', name: 'Raciocínio Lógico (RL)', group: 'Exatas / Lógica', color: '#06B6D4', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 2 },
-      { id: 'cs-2', code: 'DC', name: 'Direito Constitucional (DC)', group: 'Jurídico Constitucional', color: '#10B981', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 3 },
+      {
+        id: 'cs-1',
+        code: 'LP',
+        name: 'Língua Portuguesa (LP)',
+        group: 'Linguagem',
+        color: '#8B5CF6',
+        blocks: 4,
+        block_minutes: 15,
+        total_minutes: 60,
+        studied_minutes: 0,
+        questions_solved: 0,
+        questions_correct: 0,
+        display_order: 1,
+        selected_notebook_ids: ['nb-1', 'nb-2', 'nb-3', 'nb-4', 'nb-5'],
+        assigned_notebooks: ['CA01', 'CA02', 'CA03', 'CA04'],
+      },
+      {
+        id: 'cs-4',
+        code: 'RL',
+        name: 'Raciocínio Lógico (RL)',
+        group: 'Exatas / Lógica',
+        color: '#06B6D4',
+        blocks: 4,
+        block_minutes: 15,
+        total_minutes: 60,
+        studied_minutes: 0,
+        questions_solved: 0,
+        questions_correct: 0,
+        display_order: 2,
+        selected_notebook_ids: ['nb-185', 'nb-186', 'nb-187', 'nb-188', 'nb-189'],
+        assigned_notebooks: ['CA01', 'CA02', 'CA03', 'CA04'],
+      },
+      {
+        id: 'cs-2',
+        code: 'DC',
+        name: 'Direito Constitucional (DC)',
+        group: 'Jurídico Constitucional',
+        color: '#10B981',
+        blocks: 4,
+        block_minutes: 15,
+        total_minutes: 60,
+        studied_minutes: 0,
+        questions_solved: 0,
+        questions_correct: 0,
+        display_order: 3,
+        selected_notebook_ids: ['nb-36', 'nb-37', 'nb-38', 'nb-39', 'nb-40'],
+        assigned_notebooks: ['CA01', 'CA02', 'CA03', 'CA04'],
+      },
     ],
-  },
-  {
-    id: 'cycle-2',
-    cycle_number: 2,
-    name: 'Ciclo 2: Cadernos Processuais & Militar',
-    description: 'Cadernos de Processo Penal, Direito Penal Militar, Processo Penal Militar e Informática.',
-    is_unlocked: false,
-    is_completed: false,
-    subjects: [
-      { id: 'cs-5', code: 'DPP', name: 'Direito Processual Penal (DPP)', group: 'Jurídico Processual', color: '#818CF8', blocks: 4, block_minutes: 15, total_minutes: 60, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 1 },
-      { id: 'cs-6', code: 'DPM', name: 'Direito Penal Militar (DPM)', group: 'Jurídico Militar', color: '#F59E0B', blocks: 3, block_minutes: 15, total_minutes: 45, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 2 },
-      { id: 'cs-7', code: 'DPPM', name: 'Direito Processual Penal Militar (DPPM)', group: 'Jurídico Processual Militar', color: '#EF4444', blocks: 3, block_minutes: 15, total_minutes: 45, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 3 },
-      { id: 'cs-8', code: 'IN', name: 'Informática (IN)', group: 'Exatas / Tecnologia', color: '#14B8A6', blocks: 3, block_minutes: 15, total_minutes: 45, studied_minutes: 0, questions_solved: 0, questions_correct: 0, display_order: 4 },
-    ],
-  },
-  {
-    id: 'cycle-3',
-    cycle_number: 3,
-    name: 'Ciclo 3: Especializado & TI',
-    description: 'Aprofundamento em tópicos específicos e reta final.',
-    is_unlocked: false,
-    is_completed: false,
-    subjects: [],
   },
 ];
 
@@ -1027,6 +1049,17 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const blockMins = sub.block_minutes || 15;
       const totalMins = sub.total_minutes || (sub.blocks * blockMins);
       const code = sub.code || resolveSubjectCode(sub.name, sub.display_order ?? (idx + 1));
+
+      // Garante estritamente que os cadernos sigam a regra do Método do Ciclo Contínuo (5 cadernos sequenciais)
+      const subNotebooks = catalogNotebooks
+        .filter((nb) => nb.subject_code.toUpperCase() === code.toUpperCase())
+        .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
+
+      const safeSelectedNotebookIds =
+        Array.isArray(sub.selected_notebook_ids) && sub.selected_notebook_ids.length > 0
+          ? sub.selected_notebook_ids
+          : subNotebooks.slice(0, 5).map((nb) => nb.id);
+
       return {
         id: sub.id,
         code,
@@ -1043,12 +1076,12 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         questions_solved: sub.questions_solved || 0,
         questions_correct: sub.questions_correct || 0,
         assigned_notebooks: sub.assigned_notebooks || [],
-        selected_notebook_ids: sub.selected_notebook_ids,
+        selected_notebook_ids: safeSelectedNotebookIds,
         is_revision: sub.is_revision || false,
         created_at: new Date().toISOString(),
       };
     });
-  }, [activeCycle, userId]);
+  }, [activeCycle, userId, catalogNotebooks]);
 
   // A. Ações de Matérias do Acervo
   const addCatalogSubject = (subject: CatalogSubject) => {
@@ -1267,6 +1300,17 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     const totalMinutes = safeBlocks * blockMinutes;
     const tempId = `cs-${Date.now()}`;
 
+    // Obtém os 5 primeiros cadernos sequenciais da matéria no acervo (Regra do Ciclo Contínuo)
+    const subNotebooks = catalogNotebooks
+      .filter((nb) => nb.subject_code.toUpperCase() === subjectInfo.code.toUpperCase())
+      .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
+    const initial5 = subNotebooks.slice(0, 5);
+    const initial5Ids = initial5.map((nb) => nb.id);
+    const initialAssignedCodes = initial5.slice(0, safeBlocks).map((nb) => {
+      const match = nb.name.match(/\b(CA\d+)\b/i);
+      return match ? match[1].toUpperCase() : `CA${String(nb.display_order).padStart(2, '0')}`;
+    });
+
     const newCycleSub: CycleSubjectItem = {
       id: tempId,
       code: subjectInfo.code,
@@ -1280,7 +1324,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       questions_solved: 0,
       questions_correct: 0,
       display_order: nextOrder,
-      assigned_notebooks: [],
+      assigned_notebooks: initialAssignedCodes,
+      selected_notebook_ids: initial5Ids,
       is_revision: Boolean(subjectInfo.is_revision),
     };
 
@@ -1299,7 +1344,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const meta = {
         code: subjectInfo.code,
         block_minutes: blockMinutes,
-        assigned_notebooks: [],
+        assigned_notebooks: initialAssignedCodes,
+        selected_notebook_ids: initial5Ids,
         is_revision: Boolean(subjectInfo.is_revision),
       };
 
@@ -3207,18 +3253,21 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
     if (subjectNbs.length === 0) return null;
 
-    // Filtra apenas os cadernos selecionados para a matéria no ciclo atual (se houver restrição)
-    if (currentCycleNumber) {
-      const curCycle = cycles.find((c) => c.cycle_number === currentCycleNumber);
-      const curSub = curCycle?.subjects.find(
-        (s) => (s.code || resolveSubjectCode(s.name)).toUpperCase() === code
-      );
-      if (curSub && Array.isArray(curSub.selected_notebook_ids) && curSub.selected_notebook_ids.length > 0) {
-        const filtered = subjectNbs.filter((nb) => curSub.selected_notebook_ids!.includes(nb.id));
-        if (filtered.length > 0) {
-          subjectNbs = filtered;
-        }
+    // Filtra apenas os cadernos selecionados para a matéria no ciclo atual (regra estrita do Ciclo Contínuo)
+    const targetCycleNum = currentCycleNumber || activeStudyCycleNumber || 1;
+    const curCycle = cycles.find((c) => c.cycle_number === targetCycleNum);
+    const curSub = curCycle?.subjects.find(
+      (s) => (s.code || resolveSubjectCode(s.name)).toUpperCase() === code
+    );
+    if (curSub && Array.isArray(curSub.selected_notebook_ids) && curSub.selected_notebook_ids.length > 0) {
+      const filtered = subjectNbs.filter((nb) => curSub.selected_notebook_ids!.includes(nb.id));
+      if (filtered.length > 0) {
+        subjectNbs = filtered;
+      } else {
+        subjectNbs = subjectNbs.slice(0, 5);
       }
+    } else {
+      subjectNbs = subjectNbs.slice(0, 5);
     }
 
     const lastCode = getLastStudiedNotebookForSubject(code, currentCycleNumber);

@@ -26,12 +26,20 @@ export function ChangeBlockNotebookModal({
 }: ChangeBlockNotebookModalProps) {
   const [selectedCode, setSelectedCode] = useState<string>('');
 
-  // Filtra cadernos da matéria selecionada
+  // Filtra cadernos da matéria selecionada (seguindo estritamente a regra do Ciclo Contínuo)
   const subjectNotebooks = React.useMemo(() => {
     if (!subject) return [];
-    return notebooks.filter(
-      (nb) => nb.subject_code.toUpperCase() === (subject.code || '').toUpperCase()
-    );
+    const sCode = (subject.code || '').toUpperCase();
+    const nbs = notebooks
+      .filter((nb) => nb.subject_code.toUpperCase() === sCode)
+      .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
+
+    if (Array.isArray(subject.selected_notebook_ids) && subject.selected_notebook_ids.length > 0) {
+      const filtered = nbs.filter((nb) => subject.selected_notebook_ids!.includes(nb.id));
+      if (filtered.length > 0) return filtered;
+    }
+
+    return nbs.slice(0, 5);
   }, [subject, notebooks]);
 
   useEffect(() => {

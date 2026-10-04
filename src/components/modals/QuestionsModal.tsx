@@ -112,13 +112,16 @@ export function QuestionsModal({
     return false;
   });
 
-  // Fallback: se nenhum caderno foi filtrado, exibe todos os cadernos da matéria para não bloquear o usuário
+  // Fallback: se nenhum caderno foi filtrado, exibe os 5 primeiros cadernos sequenciais da matéria (regra do Ciclo Contínuo)
   const displayNotebooks =
     relevantNotebooks.length > 0
       ? relevantNotebooks
-      : catalogNotebooks.filter(
-          (nb) => !subjectCode || nb.subject_code.toUpperCase() === subjectCode.toUpperCase()
-        );
+      : catalogNotebooks
+          .filter(
+            (nb) => !subjectCode || nb.subject_code.toUpperCase() === subjectCode.toUpperCase()
+          )
+          .sort((a, b) => (a.display_order || 0) - (b.display_order || 0))
+          .slice(0, 5);
 
   if (!isOpen) return null;
 

@@ -54,13 +54,17 @@ export function StudyTimer({
   // Garante fallback correto quando propNotebookId for string vazia ""
   const activeNotebookId = (propNotebookId && propNotebookId.trim() !== '') ? propNotebookId : internalNotebookId;
 
-  // Filtrar cadernos da matéria atualmente selecionada (respeitando cadernos incluídos no ciclo)
+  // Filtrar cadernos da matéria atualmente selecionada (seguindo estritamente a regra do Ciclo Contínuo)
   const subjectNotebooks = useMemo(() => {
     if (!currentSubject) return [];
-    const code =
+    const code = (
       currentSubject.code ||
-      resolveSubjectCode(currentSubject.name, currentSubject.display_order);
-    const nbs = catalogNotebooks.filter((nb) => nb.subject_code === code);
+      resolveSubjectCode(currentSubject.name, currentSubject.display_order)
+    ).toUpperCase();
+    const nbs = catalogNotebooks
+      .filter((nb) => nb.subject_code.toUpperCase() === code)
+      .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
+
     if (
       Array.isArray(currentSubject.selected_notebook_ids) &&
       currentSubject.selected_notebook_ids.length > 0
@@ -70,7 +74,10 @@ export function StudyTimer({
       );
       if (filtered.length > 0) return filtered;
     }
-    return nbs;
+
+    // REGRA DO MÉTODO DO CICLO CONTÍNUO:
+    // Nunca exibe todo o acervo do edital no cronômetro. Limita à bateria ativa de 5 cadernos da disciplina!
+    return nbs.slice(0, 5);
   }, [catalogNotebooks, currentSubject]);
 
   const prevSubjectIdRef = useRef<string | null>(null);

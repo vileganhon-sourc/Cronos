@@ -242,9 +242,9 @@ export default function ConfigurarCiclosPage() {
                   (nb) => nb.subject_code === subject.code
                 );
 
-                // Cadernos selecionados para este ciclo (se undefined, todos selecionados por padrão)
+                // Cadernos selecionados para este ciclo (padrão: 5 primeiros cadernos sequenciais do Ciclo Contínuo)
                 const selectedNotebookIds =
-                  subject.selected_notebook_ids ?? subjectNotebooks.map((nb) => nb.id);
+                  subject.selected_notebook_ids ?? subjectNotebooks.slice(0, 5).map((nb) => nb.id);
                 const activeNotebooksCount = subjectNotebooks.filter((nb) =>
                   selectedNotebookIds.includes(nb.id)
                 ).length;
