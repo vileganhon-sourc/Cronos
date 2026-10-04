@@ -16,7 +16,6 @@ as $$
 declare
   v_role text;
   v_has_admin boolean;
-  v_cycle_id uuid;
 begin
   -- Verifica se já existe algum admin cadastrado no sistema
   select exists(select 1 from public.profiles where role = 'admin') into v_has_admin;
