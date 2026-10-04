@@ -36,6 +36,7 @@ export function StudyTimer({
     getNextNotebookForSubject,
     activeStudyCycleNumber,
     getSubjectStudyStats,
+    evolutionState,
   } = useStudyContext();
 
   const blockMinutes = currentSubject?.block_minutes || 15;
@@ -65,20 +66,23 @@ export function StudyTimer({
       .filter((nb) => nb.subject_code.toUpperCase() === code)
       .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
 
+    const unlockedCap = evolutionState?.unlocked_notebooks_per_subject?.[code] || 5;
+
     if (
       Array.isArray(currentSubject.selected_notebook_ids) &&
       currentSubject.selected_notebook_ids.length > 0
     ) {
       const filtered = nbs.filter((nb) =>
-        currentSubject.selected_notebook_ids!.includes(nb.id)
+        currentSubject.selected_notebook_ids!.includes(nb.id) ||
+        ((nb.display_order || 0) <= unlockedCap)
       );
       if (filtered.length > 0) return filtered;
     }
 
     // REGRA DO MÉTODO DO CICLO CONTÍNUO:
-    // Nunca exibe todo o acervo do edital no cronômetro. Limita à bateria ativa de 5 cadernos da disciplina!
-    return nbs.slice(0, 5);
-  }, [catalogNotebooks, currentSubject]);
+    // Nunca exibe todo o acervo do edital no cronômetro. Limita à capacidade ativa sequencial desbloqueada!
+    return nbs.slice(0, unlockedCap);
+  }, [catalogNotebooks, currentSubject, evolutionState?.unlocked_notebooks_per_subject]);
 
   const prevSubjectIdRef = useRef<string | null>(null);
   const prevBlockIdxRef = useRef<number | null>(null);

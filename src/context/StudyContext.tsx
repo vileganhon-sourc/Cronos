@@ -2782,6 +2782,43 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const newUnlockedNbs = { ...prev.unlocked_notebooks_per_subject };
       const chatMessagesToAdd: SubjectChatMessage[] = [];
 
+      // Helper: extrai o desempenho cumulativo mais recente de cada caderno estudado na janela
+      const getLatestCumulativeStats = (records: LearningRecord[]) => {
+        const latestBySubjectAndNotebook = new Map<string, Map<string, LearningRecord>>();
+
+        const sorted = [...records].sort(
+          (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        );
+
+        sorted.forEach((rec) => {
+          const sCode = rec.subject_code.toUpperCase();
+          if (!latestBySubjectAndNotebook.has(sCode)) {
+            latestBySubjectAndNotebook.set(sCode, new Map());
+          }
+          latestBySubjectAndNotebook.get(sCode)!.set(rec.notebook_id, rec);
+        });
+
+        const subjectAverages = new Map<string, number>();
+        latestBySubjectAndNotebook.forEach((notebooksMap, sCode) => {
+          const latestAccuracies = Array.from(notebooksMap.values()).map((r) => r.accuracy_percentage);
+          if (latestAccuracies.length > 0) {
+            const avg = latestAccuracies.reduce((sum, acc) => sum + acc, 0) / latestAccuracies.length;
+            subjectAverages.set(sCode, avg);
+          }
+        });
+
+        const allSubAvgs = Array.from(subjectAverages.values());
+        const globalAvg =
+          allSubAvgs.length > 0
+            ? allSubAvgs.reduce((sum, a) => sum + a, 0) / allSubAvgs.length
+            : 0;
+
+        return {
+          subjectAverages,
+          globalAvg,
+        };
+      };
+
       // 1. MARCO INICIAL (7 DIAS):
       const isInitialDue = daysElapsed >= 7 && !prev.last_initial_check;
       if (isInitialDue) {
@@ -2792,52 +2829,53 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         });
 
         if (initialRecords.length > 0) {
-          const globalAvg =
-            initialRecords.reduce((sum, r) => sum + r.accuracy_percentage, 0) / initialRecords.length;
+          const stats7d = getLatestCumulativeStats(initialRecords);
+          const globalAvg = stats7d.globalAvg;
 
-          let targetSubs = 3;
-          if (globalAvg > 90) targetSubs = 6;
-          else if (globalAvg >= 80) targetSubs = 5;
-          else if (globalAvg >= 70) targetSubs = 4;
-          else targetSubs = 3;
+          if (stats7d.subjectAverages.size > 0) {
+            let targetSubs = 3;
+            if (globalAvg > 90) targetSubs = 6;
+            else if (globalAvg >= 80) targetSubs = 5;
+            else if (globalAvg >= 70) targetSubs = 4;
+            else targetSubs = 3;
 
-          newUnlockedSubs = Math.max(newUnlockedSubs, targetSubs);
+            newUnlockedSubs = Math.max(newUnlockedSubs, targetSubs);
 
-          // Cadernos por matéria nos primeiros 7 dias
-          catalogSubjects.forEach((sub) => {
-            const subRecs = initialRecords.filter((r) => r.subject_code === sub.code);
-            if (subRecs.length > 0) {
-              const subAvg = subRecs.reduce((sum, r) => sum + r.accuracy_percentage, 0) / subRecs.length;
-              const currentCap = newUnlockedNbs[sub.code] || 5;
-              let bonus = 0;
-              if (subAvg > 90) bonus = 10;
-              else if (subAvg > 80) bonus = 5;
+            // Cadernos por matéria nos primeiros 7 dias
+            catalogSubjects.forEach((sub) => {
+              const subAvg = stats7d.subjectAverages.get(sub.code.toUpperCase());
+              if (subAvg !== undefined) {
+                const currentCap = newUnlockedNbs[sub.code] || 5;
+                let bonus = 0;
+                if (subAvg > 90) bonus = 10;
+                else if (subAvg >= 80) bonus = 5;
 
-              if (bonus > 0) {
-                newUnlockedNbs[sub.code] = Math.min(30, currentCap + bonus);
-                chatMessagesToAdd.push({
-                  id: `msg-init-nb-${sub.code}-${Date.now()}`,
-                  user_id: userId || undefined,
-                  subject_code: sub.code,
-                  sender: 'mentor',
-                  sender_name: 'Mentor Cronos',
-                  message: `🎯 Marco Inicial (7 Dias): Seu aproveitamento em ${sub.name} foi de ${subAvg.toFixed(1)}%! Você conquistou +${bonus} cadernos sequenciais (Capacidade atual: ${newUnlockedNbs[sub.code]}/30 cadernos).`,
-                  type: 'auditoria',
-                  created_at: new Date().toISOString(),
-                });
+                if (bonus > 0) {
+                  newUnlockedNbs[sub.code] = Math.min(30, currentCap + bonus);
+                  chatMessagesToAdd.push({
+                    id: `msg-init-nb-${sub.code}-${Date.now()}`,
+                    user_id: userId || undefined,
+                    subject_code: sub.code,
+                    sender: 'mentor',
+                    sender_name: 'Mentor Cronos',
+                    message: `🎯 Marco Inicial (7 Dias): Seu aproveitamento cumulativo em ${sub.name} foi de ${subAvg.toFixed(1)}%! Você conquistou +${bonus} cadernos sequenciais (Capacidade atual: ${newUnlockedNbs[sub.code]}/30 cadernos).`,
+                    type: 'auditoria',
+                    created_at: new Date().toISOString(),
+                  });
+                }
               }
-            }
-          });
+            });
 
-          newNotifications.unshift({
-            id: `notif-initial-7d-${Date.now()}`,
-            type: 'inicial_7d',
-            title: `🎯 Marco Inicial (7 Dias) Concluído!`,
-            message: `Desempenho Global de ${globalAvg.toFixed(1)}% nos 7 primeiros dias. Sua capacidade no ciclo foi dimensionada para ${newUnlockedSubs} matérias ativas!`,
-            reward_text: `${newUnlockedSubs} Matérias Ativas`,
-            created_at: new Date().toISOString(),
-            read: false,
-          });
+            newNotifications.unshift({
+              id: `notif-initial-7d-${Date.now()}`,
+              type: 'inicial_7d',
+              title: `🎯 Marco Inicial (7 Dias) Concluído!`,
+              message: `Desempenho Global cumulativo de ${globalAvg.toFixed(1)}% nos 7 primeiros dias. Sua capacidade no ciclo foi dimensionada para ${newUnlockedSubs} matérias ativas!`,
+              reward_text: `${newUnlockedSubs} Matérias Ativas`,
+              created_at: new Date().toISOString(),
+              read: false,
+            });
+          }
         }
       }
 
@@ -2858,41 +2896,43 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           (r) => new Date(r.created_at).getTime() >= windowStart
         );
 
-        catalogSubjects.forEach((sub) => {
-          const subRecords = biweeklyRecords.filter((r) => r.subject_code === sub.code);
-          if (subRecords.length > 0) {
-            const avgAcc =
-              subRecords.reduce((sum, r) => sum + r.accuracy_percentage, 0) / subRecords.length;
-            const currentNbCap = newUnlockedNbs[sub.code] || 5;
-            let addNbs = 0;
-            if (avgAcc > 90) addNbs = 10;
-            else if (avgAcc >= 80) addNbs = 5;
+        if (biweeklyRecords.length > 0) {
+          const stats15d = getLatestCumulativeStats(biweeklyRecords);
 
-            if (addNbs > 0 && currentNbCap < 30) {
-              newUnlockedNbs[sub.code] = Math.min(30, currentNbCap + addNbs);
-              newNotifications.unshift({
-                id: `notif-biweekly-${sub.code}-${Date.now()}`,
-                type: 'quinzenal_cadernos',
-                title: `🏆 Avaliação Quinzenal: +${addNbs} Cadernos em ${sub.name}!`,
-                message: `Desempenho excelente (${avgAcc.toFixed(1)}% no TEC). Você desbloqueou +${addNbs} cadernos nesta matéria (Capacidade: ${newUnlockedNbs[sub.code]}/30)!`,
-                reward_text: `Capacidade de ${sub.code}: ${newUnlockedNbs[sub.code]} cadernos`,
-                created_at: new Date().toISOString(),
-                read: false,
-              });
+          catalogSubjects.forEach((sub) => {
+            const avgAcc = stats15d.subjectAverages.get(sub.code.toUpperCase());
+            if (avgAcc !== undefined) {
+              const currentNbCap = newUnlockedNbs[sub.code] || 5;
+              let addNbs = 0;
+              if (avgAcc > 90) addNbs = 10;
+              else if (avgAcc >= 80) addNbs = 5;
 
-              chatMessagesToAdd.push({
-                id: `msg-biweekly-${sub.code}-${Date.now()}`,
-                user_id: userId || undefined,
-                subject_code: sub.code,
-                sender: 'mentor',
-                sender_name: 'Mentor Cronos',
-                message: `🏆 Avaliação Quinzenal (15 Dias): Sua média na quinzena em ${sub.name} foi de ${avgAcc.toFixed(1)}%! Desbloqueamos +${addNbs} cadernos em sequência. Capacidade: ${newUnlockedNbs[sub.code]}/30 cadernos.`,
-                type: 'auditoria',
-                created_at: new Date().toISOString(),
-              });
+              if (addNbs > 0 && currentNbCap < 30) {
+                newUnlockedNbs[sub.code] = Math.min(30, currentNbCap + addNbs);
+                newNotifications.unshift({
+                  id: `notif-biweekly-${sub.code}-${Date.now()}`,
+                  type: 'quinzenal_cadernos',
+                  title: `🏆 Avaliação Quinzenal: +${addNbs} Cadernos em ${sub.name}!`,
+                  message: `Desempenho cumulativo excelente (${avgAcc.toFixed(1)}% no TEC). Você desbloqueou +${addNbs} cadernos nesta matéria (Capacidade: ${newUnlockedNbs[sub.code]}/30)!`,
+                  reward_text: `Capacidade de ${sub.code}: ${newUnlockedNbs[sub.code]} cadernos`,
+                  created_at: new Date().toISOString(),
+                  read: false,
+                });
+
+                chatMessagesToAdd.push({
+                  id: `msg-biweekly-${sub.code}-${Date.now()}`,
+                  user_id: userId || undefined,
+                  subject_code: sub.code,
+                  sender: 'mentor',
+                  sender_name: 'Mentor Cronos',
+                  message: `🏆 Avaliação Quinzenal (15 Dias): Seu aproveitamento cumulativo na quinzena em ${sub.name} foi de ${avgAcc.toFixed(1)}%! Desbloqueamos +${addNbs} cadernos em sequência. Capacidade: ${newUnlockedNbs[sub.code]}/30 cadernos.`,
+                  type: 'auditoria',
+                  created_at: new Date().toISOString(),
+                });
+              }
             }
-          }
-        });
+          });
+        }
       }
 
       // 3. MARCO MENSAL (30 DIAS / CONTÍNUO):
@@ -2913,34 +2953,35 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           (r) => new Date(r.created_at).getTime() >= monthStart
         );
 
-        let addedSubs = 0;
-        const globalAvg =
-          monthlyRecs.length > 0
-            ? monthlyRecs.reduce((sum, r) => sum + r.accuracy_percentage, 0) / monthlyRecs.length
-            : 0;
+        if (monthlyRecs.length > 0) {
+          const stats30d = getLatestCumulativeStats(monthlyRecs);
+          const globalAvg = stats30d.globalAvg;
 
-        // Cenário 1: Expansão por Média Geral (>= 80% e ainda não completou 6 matérias)
-        if (globalAvg >= 80 && newUnlockedSubs < 6) {
-          addedSubs += 1;
-        }
+          let addedSubs = 0;
 
-        // Cenário 2: Expansão por Limite de Carga (qualquer matéria atingiu o teto de 30 cadernos)
-        const hasReached30Limit = Object.values(newUnlockedNbs).some((cap) => cap >= 30);
-        if (hasReached30Limit && addedSubs < 2 && newUnlockedSubs + addedSubs < 6) {
-          addedSubs += 1;
-        }
+          // Cenário 1: Expansão por Média Geral (>= 80% e ainda não completou 6 matérias)
+          if (globalAvg >= 80 && newUnlockedSubs < 6) {
+            addedSubs += 1;
+          }
 
-        if (addedSubs > 0) {
-          newUnlockedSubs = Math.min(6, newUnlockedSubs + addedSubs);
-          newNotifications.unshift({
-            id: `notif-monthly-${Date.now()}`,
-            type: 'mensal_materias',
-            title: `🌟 Avaliação Mensal: +${addedSubs} ${addedSubs === 1 ? 'Matéria Desbloqueada' : 'Matérias Desbloqueadas'}!`,
-            message: `Desempenho Global consistente (${globalAvg.toFixed(1)}%). Seu ciclo agora permite até ${newUnlockedSubs} matérias simultâneas!`,
-            reward_text: `Capacidade Global: ${newUnlockedSubs} matérias`,
-            created_at: new Date().toISOString(),
-            read: false,
-          });
+          // Cenário 2: Expansão por Limite de Carga (qualquer matéria atingiu o teto de 30 cadernos)
+          const hasReached30Limit = Object.values(newUnlockedNbs).some((cap) => cap >= 30);
+          if (hasReached30Limit && addedSubs < 2 && newUnlockedSubs + addedSubs < 6) {
+            addedSubs += 1;
+          }
+
+          if (addedSubs > 0) {
+            newUnlockedSubs = Math.min(6, newUnlockedSubs + addedSubs);
+            newNotifications.unshift({
+              id: `notif-monthly-${Date.now()}`,
+              type: 'mensal_materias',
+              title: `🌟 Avaliação Mensal: +${addedSubs} ${addedSubs === 1 ? 'Matéria Desbloqueada' : 'Matérias Desbloqueadas'}!`,
+              message: `Desempenho Global consistente (${globalAvg.toFixed(1)}% cumulativo no TEC). Seu ciclo agora permite até ${newUnlockedSubs} matérias simultâneas!`,
+              reward_text: `Capacidade Global: ${newUnlockedSubs} matérias`,
+              created_at: new Date().toISOString(),
+              read: false,
+            });
+          }
         }
       }
 
@@ -3259,15 +3300,19 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     const curSub = curCycle?.subjects.find(
       (s) => (s.code || resolveSubjectCode(s.name)).toUpperCase() === code
     );
+    const unlockedCap = evolutionState.unlocked_notebooks_per_subject?.[code] || 5;
+
     if (curSub && Array.isArray(curSub.selected_notebook_ids) && curSub.selected_notebook_ids.length > 0) {
-      const filtered = subjectNbs.filter((nb) => curSub.selected_notebook_ids!.includes(nb.id));
+      const filtered = subjectNbs.filter(
+        (nb) => curSub.selected_notebook_ids!.includes(nb.id) || ((nb.display_order || 0) <= unlockedCap)
+      );
       if (filtered.length > 0) {
         subjectNbs = filtered;
       } else {
-        subjectNbs = subjectNbs.slice(0, 5);
+        subjectNbs = subjectNbs.slice(0, unlockedCap);
       }
     } else {
-      subjectNbs = subjectNbs.slice(0, 5);
+      subjectNbs = subjectNbs.slice(0, unlockedCap);
     }
 
     const lastCode = getLastStudiedNotebookForSubject(code, currentCycleNumber);
