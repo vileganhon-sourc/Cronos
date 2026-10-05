@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import Link from 'next/link';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { useStudyContext } from '@/context/StudyContext';
@@ -14,6 +15,8 @@ import {
   BarChart3,
   ChevronDown,
   TrendingUp,
+  ArrowRight,
+  X,
 } from 'lucide-react';
 import { PHASE_CONFIG } from '@/components/chat/SubjectMentorChat';
 
@@ -471,16 +474,24 @@ export default function DesempenhoPage() {
         </div>
 
         {/* ========================================================= */}
-        {/* CARD HERO: PROGRESSO DO EDITAL COM PAINEL DE LED         */}
+        {/* CARD HERO: PROGRESSO DO EDITAL E RETENÇÃO NO TEC CONCURSOS */}
         {/* ========================================================= */}
-        <div className="relative overflow-hidden rounded-2xl border border-primary/35 bg-gradient-to-r from-primary/20 via-[#141026] to-background-card p-6 sm:p-7 shadow-2xl shadow-primary/10">
+        <section
+          aria-label="Resumo geral de cobertura do edital e retenção"
+          className="relative overflow-hidden rounded-2xl border border-primary/35 bg-gradient-to-r from-primary/20 via-[#141026] to-background-card p-6 sm:p-7 shadow-2xl shadow-primary/10"
+        >
           {/* Brilho decorativo de fundo */}
           <div className="absolute -top-16 -left-16 h-56 w-56 rounded-full bg-primary/25 blur-3xl pointer-events-none" />
 
           <div className="relative z-10 flex flex-col sm:flex-row items-center gap-6 sm:gap-8">
             {/* Círculo Ampliado com Glow Lilás Neon */}
             <div className="relative flex h-28 w-28 sm:h-32 sm:w-32 shrink-0 items-center justify-center">
-              <svg className="h-28 w-28 sm:h-32 sm:w-32 -rotate-90 transform" viewBox="0 0 100 100">
+              <svg
+                className="h-28 w-28 sm:h-32 sm:w-32 -rotate-90 transform"
+                viewBox="0 0 100 100"
+                role="img"
+                aria-label={`Progresso do edital: ${metrics.editalPercent}% dos cadernos explorados`}
+              >
                 <defs>
                   <filter id="editalRingGlow" x="-20%" y="-20%" width="140%" height="140%">
                     <feGaussianBlur stdDeviation="3" result="blur" />
@@ -511,43 +522,51 @@ export default function DesempenhoPage() {
                   filter="url(#editalRingGlow)"
                 />
               </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight drop-shadow-[0_0_12px_rgba(192,132,252,0.8)]">
                   {metrics.editalPercent}%
+                </span>
+                <span className="text-[9px] uppercase tracking-wider text-slate-300 font-bold -mt-0.5">
+                  Edital
                 </span>
               </div>
             </div>
 
-            {/* Textos com Maior Destaque e Seção de Cadernos com Painel de LED */}
+            {/* Textos com Maior Destaque e Separação Clara entre Cobertura e Qualidade */}
             <div className="text-center sm:text-left space-y-1 sm:space-y-1.5 flex-1 min-w-0">
               <div className="flex items-center justify-center sm:justify-start gap-2">
-                <BookOpen className="h-5 w-5 text-[#C084FC]" />
-                <span className="text-sm sm:text-base font-extrabold uppercase tracking-widest text-[#C084FC]">
-                  Cadernos do Edital
+                <BookOpen className="h-4 w-4 sm:h-5 sm:w-5 text-[#C084FC]" />
+                <span className="text-xs sm:text-sm font-extrabold uppercase tracking-widest text-[#C084FC]">
+                  Cobertura do Edital
                 </span>
               </div>
 
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-white tracking-tight leading-tight">
-                Progresso total dos cadernos
+              <h2 className="text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight leading-tight">
+                Progresso dos Cadernos do Ciclo
               </h2>
 
-              {/* SEÇÃO INTEGRADA: CADERNOS ESTUDADOS + RETENÇÃO NO PAINEL DE LED */}
-              <div className="pt-3 flex flex-wrap items-center justify-center sm:justify-start gap-4 sm:gap-6">
+              {/* SEÇÃO INTEGRADA: COBERTURA QUANTITATIVA + QUALIDADE (LED) */}
+              <div className="pt-2 sm:pt-3 flex flex-wrap items-center justify-center sm:justify-start gap-4 sm:gap-6">
                 <div className="flex flex-col items-center sm:items-start">
                   <span className="text-xs sm:text-sm font-bold text-slate-200">
                     Cadernos Estudados
                   </span>
                   <span className="text-xs sm:text-sm font-mono text-slate-400 mt-0.5">
-                    {metrics.studiedNotebooksCount} de {metrics.totalNotebooksCount} cadernos
+                    <strong className="text-white">{metrics.studiedNotebooksCount}</strong> de {metrics.totalNotebooksCount} cadernos
                   </span>
                 </div>
 
                 {/* Retenção Média Geral no TEC Concursos em Painel de LED */}
                 <div className="flex items-center gap-3">
                   <div className="flex flex-col items-center sm:items-start">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
-                      Retenção Geral TEC
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                        Retenção Global TEC
+                      </span>
+                      <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-400/10 text-amber-300 font-semibold border border-amber-400/20">
+                        Qualidade
+                      </span>
+                    </div>
                     <div className="mt-1 inline-flex items-center rounded-xl border border-[#3E3258] bg-[#0A0716] px-3.5 py-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.9),0_0_15px_rgba(245,158,11,0.1)]">
                       <LedDotMatrix text={metrics.tecLedStr} />
                     </div>
@@ -556,7 +575,7 @@ export default function DesempenhoPage() {
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
         {/* ========================================================= */}
         {/* LINHA DE 4 CARDS DE KPIS (SEM QUEBRA DE LINHA NOS TEXTOS) */}
@@ -705,14 +724,26 @@ export default function DesempenhoPage() {
         </div>
 
         {/* ========================================================= */}
-        {/* GRÁFICO: EVOLUÇÃO DO DESEMPENHO                           */}
+        {/* GRÁFICO: EVOLUÇÃO DO DESEMPENHO (MOBILE-FIRST & A11Y)     */}
         {/* ========================================================= */}
-        <div className="rounded-2xl border border-border/80 bg-background-card p-5 sm:p-6 shadow-xl">
+        <section
+          role="region"
+          aria-label="Evolução do desempenho e horas líquidas"
+          className="rounded-2xl border border-border/80 bg-background-card p-4 sm:p-6 shadow-xl"
+        >
           {/* Cabeçalho do Card com Seletor de Disciplina e Período */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4">
-            <h2 className="text-base sm:text-lg font-bold text-white">
-              Evolução do desempenho
-            </h2>
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                <span>Evolução do desempenho</span>
+                <span className="text-xs font-normal text-slate-400 hidden sm:inline">
+                  &bull; Duplo eixo
+                </span>
+              </h2>
+              <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5">
+                Retenção no TEC (%) vs Horas Líquidas no Cronômetro
+              </p>
+            </div>
 
             <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
               {/* Dropdown de Disciplina / Geral */}
@@ -720,6 +751,7 @@ export default function DesempenhoPage() {
                 <select
                   value={selectedSubjectFilter}
                   onChange={(e) => setSelectedSubjectFilter(e.target.value)}
+                  aria-label="Filtrar gráfico por disciplina"
                   className="appearance-none rounded-xl border border-border/80 bg-[#1A1630] pl-3 pr-8 py-1.5 text-xs font-semibold text-white focus:border-primary focus:outline-none cursor-pointer hover:border-primary/50 transition shadow-sm"
                 >
                   <option value="geral">Geral (Todas as Matérias)</option>
@@ -733,12 +765,19 @@ export default function DesempenhoPage() {
               </div>
 
               {/* Seletor de Período 7, 30 e 90 dias */}
-              <div className="flex items-center gap-1 rounded-xl bg-background/80 p-1 border border-border/70">
+              <div
+                className="flex items-center gap-1 rounded-xl bg-background/80 p-1 border border-border/70"
+                role="group"
+                aria-label="Selecionar intervalo de tempo"
+              >
                 {(['7', '30', '90'] as const).map((period) => (
                   <button
                     key={period}
+                    type="button"
                     onClick={() => setSelectedPeriod(period)}
-                    className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                    aria-pressed={selectedPeriod === period}
+                    aria-label={`Visualizar últimos ${period === '7' ? '7 dias' : period === '30' ? '30 dias' : '90 dias'}`}
+                    className={`rounded-lg px-2.5 sm:px-3 py-1 text-xs font-semibold transition ${
                       selectedPeriod === period
                         ? 'bg-[#2A2346] text-white shadow-sm font-bold'
                         : 'text-slate-400 hover:text-white'
@@ -751,182 +790,233 @@ export default function DesempenhoPage() {
             </div>
           </div>
 
-          {/* Gráfico SVG Responsivo */}
-          <div className="relative w-full overflow-x-auto pt-2">
-            {chartData.every((d) => d.accuracy === 0 && d.hours === 0) && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
-                <div className="rounded-xl border border-border/80 bg-[#141026]/90 px-4 py-2 text-center text-xs text-slate-400 shadow-xl backdrop-blur-sm">
-                  Nenhum estudo registrado neste período. Estude com o cronômetro no Estudo Diário e lance seus desempenhos no Controle de Aprendizado para visualizar o gráfico.
-                </div>
+          {/* Gráfico SVG Responsivo (Sem scroll horizontal forçado no Mobile) */}
+          {chartData.every((d) => d.accuracy === 0 && d.hours === 0) ? (
+            <div className="rounded-2xl border border-dashed border-border/80 bg-[#120E22]/90 p-6 sm:p-8 text-center my-3 backdrop-blur-md">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 border border-primary/20 text-primary-light mb-3">
+                <TrendingUp className="h-6 w-6" />
               </div>
-            )}
-            <svg
-              viewBox={`0 0 ${svgDimensions.width} ${svgDimensions.height}`}
-              className="w-full h-auto min-w-[580px] select-none"
-            >
-              <defs>
-                {/* Gradiente de preenchimento para a curva lilás neon */}
-                <linearGradient id="purpleGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#A855F7" stopOpacity="0.45" />
-                  <stop offset="85%" stopColor="#A855F7" stopOpacity="0.05" />
-                  <stop offset="100%" stopColor="#A855F7" stopOpacity="0.0" />
-                </linearGradient>
-
-                {/* Filtro de glow lilás neon */}
-                <filter id="neonGlow" x="-20%" y="-20%" width="140%" height="140%">
-                  <feGaussianBlur stdDeviation="3.5" result="blur" />
-                  <feComposite in="SourceGraphic" in2="blur" operator="over" />
-                </filter>
-              </defs>
-
-              {/* Linhas de Grade Horizontais (0, 20, 40, 60, 80, 100) */}
-              {[0, 20, 40, 60, 80, 100].map((val) => {
-                const y =
-                  svgDimensions.padY +
-                  (1 - val / 100) * plotMetrics.plotH;
-                return (
-                  <g key={val}>
-                    <line
-                      x1={svgDimensions.padX}
-                      y1={y}
-                      x2={svgDimensions.width - 25}
-                      y2={y}
-                      stroke="#221E36"
-                      strokeWidth="1"
-                      strokeDasharray={val === 0 ? undefined : '3 3'}
-                    />
-                    <text
-                      x={svgDimensions.padX - 10}
-                      y={y + 3.5}
-                      fill="#64748B"
-                      fontSize="10"
-                      textAnchor="end"
-                      fontFamily="monospace"
-                    >
-                      {val}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Área preenchida da curva lilás */}
-              {plotMetrics.areaAcc && (
-                <path d={plotMetrics.areaAcc} fill="url(#purpleGradient)" />
-              )}
-
-              {/* Curva Azul Ciano: Horas Líquidas de Estudo */}
-              <path
-                d={plotMetrics.pathHours}
-                fill="none"
-                stroke="#38BDF8"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-
-              {/* Curva Lilás Neon Principal: Taxa de Retenção no TEC Concursos (com Glow Intenso) */}
-              <path
-                d={plotMetrics.pathAcc}
-                fill="none"
-                stroke="#C084FC"
-                strokeWidth="3"
-                strokeLinecap="round"
-                filter="url(#neonGlow)"
-              />
-
-              {/* Rótulos do Eixo X (Datas / Dias) */}
-              {plotMetrics.pointsAcc.map((pt, i) => (
-                <text
-                  key={i}
-                  x={pt.x}
-                  y={svgDimensions.height - 10}
-                  fill="#64748B"
-                  fontSize="10"
-                  textAnchor="middle"
-                  fontFamily="sans-serif"
+              <h3 className="text-sm sm:text-base font-bold text-white">
+                Pronto para acompanhar sua evolução?
+              </h3>
+              <p className="mt-1 text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
+                Seu gráfico de retenção no TEC e horas de estudo será traçado automaticamente conforme você cronometra suas sessões no Estudo Diário e lança seus desempenhos no Controle de Aprendizado.
+              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  href="/"
+                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-primary/20 hover:bg-primary-hover transition"
                 >
-                  {pt.data.label}
-                </text>
-              ))}
-
-              {/* Pontos com anel lilás neon sobre todos os marcos da curva */}
-              {plotMetrics.pointsAcc.map((pt, i) => {
-                const isHovered = hoveredPointIndex === i;
-                return (
-                  <g
-                    key={i}
-                    className="cursor-pointer"
-                    onMouseEnter={() => setHoveredPointIndex(i)}
-                    onMouseLeave={() => setHoveredPointIndex(null)}
-                  >
-                    {/* Linha vertical tracejada ao passar o mouse */}
-                    {isHovered && (
-                      <line
-                        x1={pt.x}
-                        y1={svgDimensions.padY}
-                        x2={pt.x}
-                        y2={svgDimensions.padY + plotMetrics.plotH}
-                        stroke="#C084FC"
-                        strokeWidth="1.5"
-                        strokeDasharray="4 4"
-                        opacity="0.8"
-                      />
-                    )}
-
-                    {/* Círculo do ponto com centro escuro e borda lilás neon */}
-                    <circle
-                      cx={pt.x}
-                      cy={pt.y}
-                      r={isHovered ? 5.5 : 4}
-                      fill="#141026"
-                      stroke="#C084FC"
-                      strokeWidth={isHovered ? 2.5 : 2}
-                      filter="url(#neonGlow)"
-                      className="transition-all"
-                    />
-
-                    {/* Área invisível ampla para facilitar o clique/hover no celular */}
-                    <rect
-                      x={pt.x - 15}
-                      y={svgDimensions.padY}
-                      width={30}
-                      height={plotMetrics.plotH}
-                      fill="transparent"
-                    />
-                  </g>
-                );
-              })}
-            </svg>
-
-            {/* Tooltip Flutuante Inteligente quando o usuário passa o mouse */}
-            {hoveredPointIndex !== null && chartData[hoveredPointIndex] && (
-              <div
-                className="absolute z-20 pointer-events-none rounded-xl border border-primary/40 bg-[#161327]/95 p-3 shadow-2xl backdrop-blur-md text-xs space-y-1"
-                style={{
-                  left: `${(plotMetrics.pointsAcc[hoveredPointIndex].x / svgDimensions.width) * 100}%`,
-                  top: '15px',
-                  transform: 'translateX(-50%)',
-                }}
-              >
-                <p className="font-bold text-white border-b border-border/60 pb-1">
-                  {chartData[hoveredPointIndex].label}
-                </p>
-                <div className="flex items-center gap-2 text-purple-300">
-                  <span className="h-2 w-2 rounded-full bg-purple-400" />
-                  <span>Retenção TEC: <strong>{chartData[hoveredPointIndex].accuracy}%</strong></span>
-                </div>
-                <div className="flex items-center gap-2 text-sky-300">
-                  <span className="h-2 w-2 rounded-full bg-sky-400" />
-                  <span>Horas líquidas: <strong>{chartData[hoveredPointIndex].hours}h</strong></span>
-                </div>
-                {chartData[hoveredPointIndex].entriesCount > 0 && (
-                  <div className="flex items-center gap-2 text-amber-300">
-                    <span className="h-2 w-2 rounded-full bg-amber-400" />
-                    <span>Lançamentos no TEC: <strong>{chartData[hoveredPointIndex].entriesCount}</strong></span>
-                  </div>
-                )}
+                  <span>Iniciar Estudo no Cronômetro</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+                <Link
+                  href="/controle-aprendizado"
+                  className="inline-flex items-center gap-2 rounded-xl border border-border/80 bg-[#1A1630] px-4 py-2 text-xs font-semibold text-slate-300 hover:text-white hover:border-primary/50 transition"
+                >
+                  <span>Lançar no Controle</span>
+                </Link>
               </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="relative w-full pt-2">
+              <svg
+                viewBox={`0 0 ${svgDimensions.width} ${svgDimensions.height}`}
+                className="w-full h-auto select-none"
+                role="img"
+                aria-label="Gráfico de retenção no TEC e horas de estudo ao longo do tempo"
+              >
+                <title>Gráfico de Evolução do Desempenho</title>
+                <desc>Evolução de horas líquidas estudadas e taxa de retenção no TEC Concursos</desc>
+
+                <defs>
+                  {/* Gradiente de preenchimento para a curva lilás neon */}
+                  <linearGradient id="purpleGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#A855F7" stopOpacity="0.45" />
+                    <stop offset="85%" stopColor="#A855F7" stopOpacity="0.05" />
+                    <stop offset="100%" stopColor="#A855F7" stopOpacity="0.0" />
+                  </linearGradient>
+
+                  {/* Filtro de glow lilás neon */}
+                  <filter id="neonGlow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="3.5" result="blur" />
+                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                  </filter>
+                </defs>
+
+                {/* Linhas de Grade Horizontais (0, 20, 40, 60, 80, 100) */}
+                {[0, 20, 40, 60, 80, 100].map((val) => {
+                  const y =
+                    svgDimensions.padY +
+                    (1 - val / 100) * plotMetrics.plotH;
+                  return (
+                    <g key={val}>
+                      <line
+                        x1={svgDimensions.padX}
+                        y1={y}
+                        x2={svgDimensions.width - 25}
+                        y2={y}
+                        stroke="#221E36"
+                        strokeWidth="1"
+                        strokeDasharray={val === 0 ? undefined : '3 3'}
+                      />
+                      <text
+                        x={svgDimensions.padX - 8}
+                        y={y + 3.5}
+                        fill="#64748B"
+                        fontSize="10"
+                        textAnchor="end"
+                        fontFamily="monospace"
+                      >
+                        {val}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {/* Área preenchida da curva lilás */}
+                {plotMetrics.areaAcc && (
+                  <path d={plotMetrics.areaAcc} fill="url(#purpleGradient)" />
+                )}
+
+                {/* Curva Azul Ciano: Horas Líquidas de Estudo */}
+                <path
+                  d={plotMetrics.pathHours}
+                  fill="none"
+                  stroke="#38BDF8"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+
+                {/* Curva Lilás Neon Principal: Taxa de Retenção no TEC Concursos (com Glow Intenso) */}
+                <path
+                  d={plotMetrics.pathAcc}
+                  fill="none"
+                  stroke="#C084FC"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  filter="url(#neonGlow)"
+                />
+
+                {/* Rótulos do Eixo X (Datas / Dias) */}
+                {plotMetrics.pointsAcc.map((pt, i) => (
+                  <text
+                    key={i}
+                    x={pt.x}
+                    y={svgDimensions.height - 10}
+                    fill="#64748B"
+                    fontSize="10"
+                    textAnchor="middle"
+                    fontFamily="sans-serif"
+                  >
+                    {pt.data.label}
+                  </text>
+                ))}
+
+                {/* Pontos Interativos com Suporte a Toque Mobile e A11y via Teclado */}
+                {plotMetrics.pointsAcc.map((pt, i) => {
+                  const isHovered = hoveredPointIndex === i;
+                  return (
+                    <g
+                      key={i}
+                      className="cursor-pointer focus:outline-none"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Ponto ${pt.data.label}: Retenção ${pt.data.accuracy}%, Horas ${pt.data.hours}h`}
+                      onMouseEnter={() => setHoveredPointIndex(i)}
+                      onMouseLeave={() => setHoveredPointIndex(null)}
+                      onClick={() => setHoveredPointIndex(hoveredPointIndex === i ? null : i)}
+                      onTouchStart={(e) => {
+                        e.stopPropagation();
+                        setHoveredPointIndex(hoveredPointIndex === i ? null : i);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setHoveredPointIndex(hoveredPointIndex === i ? null : i);
+                        }
+                      }}
+                    >
+                      {/* Linha vertical tracejada ao passar o mouse ou tocar */}
+                      {isHovered && (
+                        <line
+                          x1={pt.x}
+                          y1={svgDimensions.padY}
+                          x2={pt.x}
+                          y2={svgDimensions.padY + plotMetrics.plotH}
+                          stroke="#C084FC"
+                          strokeWidth="1.5"
+                          strokeDasharray="4 4"
+                          opacity="0.8"
+                        />
+                      )}
+
+                      {/* Círculo do ponto com centro escuro e borda lilás neon */}
+                      <circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={isHovered ? 6 : 4}
+                        fill="#141026"
+                        stroke="#C084FC"
+                        strokeWidth={isHovered ? 2.5 : 2}
+                        filter="url(#neonGlow)"
+                        className="transition-all"
+                      />
+
+                      {/* Hit target amplo (mínimo 44px) para acessibilidade ao toque no celular */}
+                      <rect
+                        x={pt.x - 22}
+                        y={svgDimensions.padY}
+                        width={44}
+                        height={plotMetrics.plotH + 20}
+                        fill="transparent"
+                      />
+                    </g>
+                  );
+                })}
+              </svg>
+
+              {/* Tooltip Flutuante Inteligente (com clamping para não estourar telas pequenas) */}
+              {hoveredPointIndex !== null && chartData[hoveredPointIndex] && (
+                <div
+                  className="absolute z-20 rounded-xl border border-primary/40 bg-[#161327]/95 p-3 shadow-2xl backdrop-blur-md text-xs space-y-1 max-w-[220px]"
+                  style={{
+                    left: `${Math.min(82, Math.max(18, (plotMetrics.pointsAcc[hoveredPointIndex].x / svgDimensions.width) * 100))}%`,
+                    top: '12px',
+                    transform: 'translateX(-50%)',
+                  }}
+                >
+                  <div className="flex items-center justify-between border-b border-border/60 pb-1 gap-2">
+                    <p className="font-bold text-white">
+                      {chartData[hoveredPointIndex].label}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setHoveredPointIndex(null)}
+                      className="text-slate-400 hover:text-white p-0.5"
+                      aria-label="Fechar detalhes"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2 text-purple-300">
+                    <span className="h-2 w-2 rounded-full bg-purple-400" />
+                    <span>Retenção TEC: <strong>{chartData[hoveredPointIndex].accuracy}%</strong></span>
+                  </div>
+                  <div className="flex items-center gap-2 text-sky-300">
+                    <span className="h-2 w-2 rounded-full bg-sky-400" />
+                    <span>Horas líquidas: <strong>{chartData[hoveredPointIndex].hours}h</strong></span>
+                  </div>
+                  {chartData[hoveredPointIndex].entriesCount > 0 && (
+                    <div className="flex items-center gap-2 text-amber-300">
+                      <span className="h-2 w-2 rounded-full bg-amber-400" />
+                      <span>Lançamentos no TEC: <strong>{chartData[hoveredPointIndex].entriesCount}</strong></span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Legenda das Linhas */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-6 pt-3 border-t border-border/50 text-xs text-slate-400">
@@ -939,7 +1029,7 @@ export default function DesempenhoPage() {
               <span className="text-slate-300">Horas de estudo líquidas</span>
             </span>
           </div>
-        </div>
+        </section>
 
         {/* ========================================================= */}
         {/* SEÇÃO INFERIOR: DUAS COLUNAS                              */}
@@ -958,9 +1048,9 @@ export default function DesempenhoPage() {
               </div>
 
               {/* Lista com todas as matérias cadastradas */}
-              <div className="space-y-4 max-h-[480px] overflow-y-auto pr-1">
+              <div role="list" className="space-y-4 max-h-[480px] overflow-y-auto pr-1">
                 {subjectPerformance.map((sub) => (
-                  <div key={sub.code} className="space-y-1.5">
+                  <div key={sub.code} role="listitem" className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs sm:text-sm">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="font-semibold text-slate-200 truncate">
