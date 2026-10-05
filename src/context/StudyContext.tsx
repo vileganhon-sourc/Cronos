@@ -470,6 +470,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         { data: dbSessions },
         { data: dbQuestions },
         { data: dbSettings },
+        { data: dbLearning },
       ] = await Promise.all([
         supabase
           .from('study_cycles')
@@ -496,6 +497,11 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           .select('*')
           .eq('user_id', uid)
           .maybeSingle(),
+        supabase
+          .from('learning_records')
+          .select('*')
+          .eq('user_id', uid)
+          .order('created_at', { ascending: false }),
       ]);
 
       // Se o usuário ainda não tiver ciclos no Supabase (novo usuário)
@@ -722,16 +728,22 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       }
 
       // 2. Carrega histórico de questões e controle de aprendizado exclusivo do usuário logado
-      if (dbQuestions && dbQuestions.length > 0) {
-        const cleanDbQuestions = dbQuestions.filter(
-          (q) =>
-            !q.notes?.includes('Bateria inicial de questões') &&
-            !q.notes?.includes('Princípios fundamentais da CF/88.')
-        );
-        setQuestionRecords(cleanDbQuestions);
+      const cleanDbQuestions =
+        dbQuestions && dbQuestions.length > 0
+          ? dbQuestions.filter(
+              (q) =>
+                !q.notes?.includes('Bateria inicial de questões') &&
+                !q.notes?.includes('Princípios fundamentais da CF/88.')
+            )
+          : [];
+      setQuestionRecords(cleanDbQuestions);
 
-        // Reconstrói learningRecords do Supabase (zero leak e 100% persistente na nuvem)
-        const reconstructedLearnings: LearningRecord[] = cleanDbQuestions
+      // Reconstrói ou carrega learningRecords do Supabase (zero leak e 100% persistente na nuvem)
+      let effectiveLearnings: LearningRecord[] = [];
+      if (dbLearning && dbLearning.length > 0) {
+        effectiveLearnings = dbLearning as LearningRecord[];
+      } else if (cleanDbQuestions.length > 0) {
+        effectiveLearnings = cleanDbQuestions
           .filter((q) => q.notes && q.notes.includes('"type":"learning_record"'))
           .map((q) => {
             let meta: any = {};
@@ -754,57 +766,51 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
               created_at: q.created_at,
             };
           });
+      }
 
-        if (reconstructedLearnings.length > 0) {
-          setLearningRecords(reconstructedLearnings);
-        } else {
-          try {
-            const savedLearning = localStorage.getItem(userStorage.LEARNING_RECORDS);
-            if (savedLearning) {
-              const parsed = JSON.parse(savedLearning);
-              if (Array.isArray(parsed)) setLearningRecords(parsed);
+      if (effectiveLearnings.length > 0) {
+        setLearningRecords(effectiveLearnings);
+      } else {
+        try {
+          const savedLearning = localStorage.getItem(userStorage.LEARNING_RECORDS);
+          if (savedLearning) {
+            const parsed = JSON.parse(savedLearning);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              effectiveLearnings = parsed;
+              setLearningRecords(parsed);
             }
-          } catch {}
-        }
+          }
+        } catch {}
+      }
 
-        setCatalogNotebooks((prev) =>
-          prev.map((nb) => {
-            const nbRecords = cleanDbQuestions.filter((q) => q.notebook_id === nb.id);
-            const latestLearning = reconstructedLearnings.find((l) => l.notebook_id === nb.id);
-            if (nbRecords.length > 0 || latestLearning) {
-              const solved = nbRecords.reduce((sum, q) => sum + (q.solved || 0), 0);
-              const correct = nbRecords.reduce((sum, q) => sum + (q.correct || 0), 0);
-              const isCompleted = (nb.questions_count > 0 && solved >= nb.questions_count) || (latestLearning ? latestLearning.accuracy_percentage >= 90 : false);
-              return {
-                ...nb,
-                questions_solved: solved,
-                questions_correct: correct,
-                is_completed: isCompleted || Boolean(nb.is_completed),
-                accuracy_percentage: latestLearning ? latestLearning.accuracy_percentage : nb.accuracy_percentage,
-                learning_status: latestLearning ? latestLearning.status_at_time : nb.learning_status,
-                pass_count: latestLearning ? latestLearning.pass_number : nb.pass_count,
-              };
-            }
+      setCatalogNotebooks((prev) =>
+        prev.map((nb) => {
+          const nbRecords = cleanDbQuestions.filter((q) => q.notebook_id === nb.id);
+          const latestLearning = effectiveLearnings.find((l) => l.notebook_id === nb.id);
+          if (nbRecords.length > 0 || latestLearning) {
+            const solved = nbRecords.reduce((sum, q) => sum + (q.solved || 0), 0);
+            const correct = nbRecords.reduce((sum, q) => sum + (q.correct || 0), 0);
+            const isCompleted =
+              (nb.questions_count > 0 && solved >= nb.questions_count) ||
+              (latestLearning ? latestLearning.accuracy_percentage >= 90 : false);
             return {
               ...nb,
-              questions_solved: 0,
-              questions_correct: 0,
-              is_completed: false,
+              questions_solved: solved,
+              questions_correct: correct,
+              is_completed: isCompleted || Boolean(nb.is_completed),
+              accuracy_percentage: latestLearning ? latestLearning.accuracy_percentage : nb.accuracy_percentage,
+              learning_status: latestLearning ? latestLearning.status_at_time : nb.learning_status,
+              pass_count: latestLearning ? latestLearning.pass_number : nb.pass_count,
             };
-          })
-        );
-      } else {
-        setQuestionRecords([]);
-        setLearningRecords([]);
-        setCatalogNotebooks((prev) =>
-          prev.map((nb) => ({
+          }
+          return {
             ...nb,
             questions_solved: 0,
             questions_correct: 0,
             is_completed: false,
-          }))
-        );
-      }
+          };
+        })
+      );
 
       // 3. Configurações do usuário e Modos de Estudo
       if (dbSettings && typeof dbSettings.sound_enabled === 'boolean') {
