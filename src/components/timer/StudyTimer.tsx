@@ -96,7 +96,8 @@ export function StudyTimer({
     }
 
     const blockMins = currentSubject.block_minutes || 15;
-    const currentBlockIdx = Math.floor((currentSubject.studied_minutes || 0) / blockMins);
+    const dailyMinutes = subjectStats.todayMinutes || 0;
+    const currentBlockIdx = Math.floor(dailyMinutes / blockMins);
 
     const isSubjectChanged = prevSubjectIdRef.current !== currentSubject.id;
     const isBlockChanged = prevBlockIdxRef.current !== currentBlockIdx;
@@ -162,6 +163,7 @@ export function StudyTimer({
     subjectNotebooks,
     activeNotebookId,
     currentSubject,
+    subjectStats.todayMinutes,
     onSelectNotebook,
     getNextNotebookForSubject,
     activeStudyCycleNumber,
@@ -193,7 +195,8 @@ export function StudyTimer({
     const totalSeconds = (currentSubject?.block_minutes || 15) * 60;
     const studiedSeconds = Math.max(0, totalSeconds - timeLeft) || totalSeconds;
     const minutesStudied = Math.round(studiedSeconds / 60);
-    const willCompleteSubject = (currentSubject.studied_minutes + minutesStudied) >= currentSubject.allocated_minutes;
+    const dailyMinutes = subjectStats.todayMinutes || 0;
+    const willCompleteSubject = (dailyMinutes + minutesStudied) >= currentSubject.allocated_minutes;
 
     if (soundEnabled && !willCompleteSubject) {
       soundEffects.playBlockComplete();
@@ -216,7 +219,7 @@ export function StudyTimer({
 
     // Reseta para o próximo bloco
     setTimeLeft(totalSeconds);
-  }, [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, timeLeft, activeNb]);
+  }, [hasSubjects, currentSubject, subjectStats.todayMinutes, onCompleteBlock, soundEnabled, timeLeft, activeNb]);
 
   // Tick do cronômetro desacoplado para não recriar a cada segundo
   const handleCompleteRef = useRef(handleComplete);

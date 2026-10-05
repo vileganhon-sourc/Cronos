@@ -13,6 +13,7 @@ interface ChangeBlockNotebookModalProps {
   currentAssignedCode?: string | null;
   notebooks: NotebookItem[];
   onSave: (blockIndex: number, notebookCode: string) => void;
+  completedBlocks?: number;
 }
 
 export function ChangeBlockNotebookModal({
@@ -23,6 +24,7 @@ export function ChangeBlockNotebookModal({
   currentAssignedCode,
   notebooks,
   onSave,
+  completedBlocks,
 }: ChangeBlockNotebookModalProps) {
   const [selectedCode, setSelectedCode] = useState<string>('');
 
@@ -57,9 +59,12 @@ export function ChangeBlockNotebookModal({
   };
 
   const blockMins = subject.block_minutes || 15;
-  const completedBlocks = Math.floor((subject.studied_minutes || 0) / blockMins);
-  const isFilled = blockIndex < completedBlocks;
-  const isCurrent = blockIndex === completedBlocks;
+  const effectiveCompletedBlocks =
+    completedBlocks !== undefined
+      ? completedBlocks
+      : Math.floor((subject.studied_minutes || 0) / blockMins);
+  const isFilled = blockIndex < effectiveCompletedBlocks;
+  const isCurrent = blockIndex === effectiveCompletedBlocks;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-sm animate-in fade-in duration-150">

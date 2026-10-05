@@ -60,22 +60,40 @@ export function ActiveCycleQueue({
     currentCode?: string | null;
   } | null>(null);
 
-  // Filtro de matérias concluídas (HU-08)
+  // Filtro de matérias concluídas hoje (HU-08)
   const filteredSubjects = subjects.filter((s) => {
-    if (hideCompleted && s.studied_minutes >= s.allocated_minutes) {
-      return false;
+    if (hideCompleted) {
+      const sCode = s.code || resolveSubjectCode(s.name, s.display_order);
+      const subStats = getSubjectStudyStats
+        ? getSubjectStudyStats(s.id, sCode)
+        : { todayMinutes: 0, weekMinutes: 0, monthMinutes: 0, totalMinutes: 0 };
+      if (subStats.todayMinutes >= s.allocated_minutes) {
+        return false;
+      }
     }
     return true;
   });
 
   const totalSubjects = subjects.length;
 
-  // Regra de Negócio: O ciclo é considerado iniciado quando possui minutos estudados e ainda não foi 100% concluído.
+  // Regra de Negócio: O ciclo é considerado concluído quando todas as matérias atingiram a meta diária hoje
   const isCurrentCycleCompleted =
     subjects.length > 0 &&
-    subjects.every((s) => s.studied_minutes >= s.allocated_minutes);
+    subjects.every((s) => {
+      const sCode = s.code || resolveSubjectCode(s.name, s.display_order);
+      const subStats = getSubjectStudyStats
+        ? getSubjectStudyStats(s.id, sCode)
+        : { todayMinutes: 0, weekMinutes: 0, monthMinutes: 0, totalMinutes: 0 };
+      return subStats.todayMinutes >= s.allocated_minutes;
+    });
   const isCurrentCycleStarted =
-    subjects.some((s) => s.studied_minutes > 0) && !isCurrentCycleCompleted;
+    subjects.some((s) => {
+      const sCode = s.code || resolveSubjectCode(s.name, s.display_order);
+      const subStats = getSubjectStudyStats
+        ? getSubjectStudyStats(s.id, sCode)
+        : { todayMinutes: 0, weekMinutes: 0, monthMinutes: 0, totalMinutes: 0 };
+      return subStats.todayMinutes > 0;
+    }) && !isCurrentCycleCompleted;
 
   const handleSaveBlockNotebook = (blockIndex: number, notebookCode: string) => {
     if (!editingBlock) return;
@@ -167,16 +185,23 @@ export function ActiveCycleQueue({
         ) : (
           filteredSubjects.map((subject) => {
             const isPointer = subject.id === currentPointerId;
+            const sCode = subject.code || resolveSubjectCode(subject.name, subject.display_order);
+            const subStats = getSubjectStudyStats
+              ? getSubjectStudyStats(subject.id, sCode)
+              : { todayMinutes: 0, weekMinutes: 0, monthMinutes: 0, totalMinutes: 0 };
+
+            // O contador abaixo da disciplina é estritamente DIÁRIO (Hoje) em relação à meta diária
+            const dailyMinutes = subStats.todayMinutes || 0;
             const blockMins = subject.block_minutes || 15;
             const targetBlocks =
               subject.blocks || Math.max(1, Math.round(subject.allocated_minutes / blockMins));
-            const completedBlocks = Math.floor(subject.studied_minutes / blockMins);
+            const completedBlocks = Math.floor(dailyMinutes / blockMins);
             const totalDisplayBlocks = Math.max(targetBlocks, completedBlocks + (isPointer ? 1 : 0));
             const percent =
               subject.allocated_minutes > 0
-                ? Math.round((subject.studied_minutes / subject.allocated_minutes) * 100)
+                ? Math.round((dailyMinutes / subject.allocated_minutes) * 100)
                 : 0;
-            const isTargetAchieved = subject.studied_minutes >= subject.allocated_minutes;
+            const isTargetAchieved = dailyMinutes >= subject.allocated_minutes;
 
             // Formatação de minutos para horas e minutos
             const formatDuration = (mins: number) => {
@@ -186,11 +211,6 @@ export function ActiveCycleQueue({
               if (h > 0) return `${h}h`;
               return `${m}m`;
             };
-
-            const sCode = subject.code || resolveSubjectCode(subject.name, subject.display_order);
-            const subStats = getSubjectStudyStats
-              ? getSubjectStudyStats(subject.id, sCode)
-              : { todayMinutes: 0, weekMinutes: 0, monthMinutes: 0, totalMinutes: 0 };
 
             // Determina o último caderno estudado daquela disciplina (apenas se houver blocos concluídos neste ciclo ou anteriores)
             let lastStudiedCode: string | null = null;
@@ -246,7 +266,7 @@ export function ActiveCycleQueue({
                       <div className="mt-1 flex items-center gap-2.5 text-xs text-slate-300 flex-wrap">
                         <span className="flex items-center gap-1.5 flex-wrap">
                           <span>
-                            {formatDuration(subject.studied_minutes)} de{' '}
+                            {formatDuration(dailyMinutes)} de{' '}
                             {formatDuration(subject.allocated_minutes)}
                           </span>
                           <span className="text-slate-500">·</span>
@@ -254,8 +274,8 @@ export function ActiveCycleQueue({
                           {isTargetAchieved && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 inline-flex items-center gap-1">
                               <Sparkles className="h-3 w-3 text-emerald-400" />
-                              {subject.studied_minutes > subject.allocated_minutes
-                                ? `+${formatDuration(subject.studied_minutes - subject.allocated_minutes)} Bônus`
+                              {dailyMinutes > subject.allocated_minutes
+                                ? `+${formatDuration(dailyMinutes - subject.allocated_minutes)} Bônus`
                                 : 'Meta Batida! 🎯'}
                             </span>
                           )}
@@ -375,6 +395,17 @@ export function ActiveCycleQueue({
         currentAssignedCode={editingBlock?.currentCode}
         notebooks={notebooks}
         onSave={handleSaveBlockNotebook}
+        completedBlocks={
+          editingBlock?.subject
+            ? Math.floor(
+                ((getSubjectStudyStats?.(
+                  editingBlock.subject.id,
+                  editingBlock.subject.code || resolveSubjectCode(editingBlock.subject.name, editingBlock.subject.display_order)
+                )?.todayMinutes || 0)) /
+                (editingBlock.subject.block_minutes || 15)
+              )
+            : undefined
+        }
       />
     </div>
   );

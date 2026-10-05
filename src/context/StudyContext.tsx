@@ -663,7 +663,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             const effectiveBlocks = Math.max(1, Math.round(effectiveTotalMins / effectiveBlockMins));
 
             const isDatabaseClean = dbStudied === 0 && sessStudied === 0;
-            const finalStudied = isDatabaseClean ? 0 : Math.max(dbStudied, sessStudied);
+            const finalStudied = dbStudied;
 
             const assignedNotebooks = isDatabaseClean
               ? []
