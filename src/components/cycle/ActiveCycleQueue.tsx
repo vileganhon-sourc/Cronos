@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Eye, EyeOff, Lock, RotateCw, RotateCcw, BookOpen, Pencil, Sparkles, Plus, Clock } from 'lucide-react';
+import Link from 'next/link';
+import { Check, Eye, EyeOff, Lock, RotateCw, RotateCcw, BookOpen, Pencil, Sparkles, Plus, Clock, Sliders } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 import { NotebookItem } from '@/data/initialNotebooks';
 import { resolveSubjectCode, useStudyContext } from '@/context/StudyContext';
@@ -150,6 +151,17 @@ export function ActiveCycleQueue({
               </span>
             </button>
           )}
+
+          {/* Link direto para Configurar Ciclos */}
+          <Link
+            href="/configurar-ciclos"
+            title="Ajustar ordem das matérias, tempos e cadernos do ciclo"
+            className="flex items-center gap-1.5 rounded-xl border border-border/80 bg-background/60 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-primary/50 hover:text-white active:scale-95"
+          >
+            <Sliders className="h-3.5 w-3.5 text-primary-light" />
+            <span className="hidden sm:inline">Configurar Ciclo</span>
+            <span className="sm:hidden">Ajustar</span>
+          </Link>
 
           {/* Toggle Ocultar Concluídas (HU-08) */}
           <button

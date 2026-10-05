@@ -3,7 +3,6 @@
 import React, { useState, useMemo } from 'react';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
-import { QuestionsModal } from '@/components/modals/QuestionsModal';
 import { EditSubjectModal } from '@/components/modals/EditSubjectModal';
 import { GenerateInitialCycleModal } from '@/components/modals/GenerateInitialCycleModal';
 import { useStudyContext, CatalogSubject } from '@/context/StudyContext';
@@ -26,10 +25,6 @@ import {
 } from 'lucide-react';
 
 export default function CadernosPage() {
-  const [isQuestionsModalOpen, setIsQuestionsModalOpen] = useState(false);
-  const [selectedSubjectIdForModal, setSelectedSubjectIdForModal] = useState<string>('');
-  const [selectedNotebookIdForModal, setSelectedNotebookIdForModal] = useState<string>('');
-
   // Estado de Edição Completa da Matéria
   const [selectedSubjectToEdit, setSelectedSubjectToEdit] = useState<CatalogSubject | null>(null);
   const [isEditSubjectModalOpen, setIsEditSubjectModalOpen] = useState(false);
@@ -63,23 +58,11 @@ export default function CadernosPage() {
     deleteCatalogNotebook,
     resetAllDefaults,
     generateInitialContinuousCycle,
+    learningRecords,
   } = useStudyContext();
 
   const [isInitialCycleModalOpen, setIsInitialCycleModalOpen] = useState(false);
   const hasActiveCycle = activeCycleSubjects && activeCycleSubjects.length > 0;
-
-  const openQuestionsModal = (subjectCode?: string, notebookId?: string) => {
-    if (subjectCode) {
-      const match = activeCycleSubjects.find(
-        (s) => s.code?.toUpperCase() === subjectCode.toUpperCase()
-      );
-      setSelectedSubjectIdForModal(match ? match.id : '');
-    } else {
-      setSelectedSubjectIdForModal('');
-    }
-    setSelectedNotebookIdForModal(notebookId || '');
-    setIsQuestionsModalOpen(true);
-  };
 
   // Edição de Caderno
   const [editingNotebookId, setEditingNotebookId] = useState<string | null>(null);
@@ -189,7 +172,6 @@ export default function CadernosPage() {
       <Navbar
         soundEnabled={soundEnabled}
         onToggleSound={toggleSound}
-        onOpenQuestionsModal={() => openQuestionsModal()}
       />
 
       <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 space-y-6">
@@ -483,12 +465,47 @@ export default function CadernosPage() {
                                     </button>
                                   </div>
                                   <p className="text-[11px] text-slate-400 truncate">{nb.topics}</p>
-                                    {(nb.is_completed || (nb.questions_count > 0 && (nb.questions_solved || 0) >= nb.questions_count)) && (
-                                      <span className="inline-block text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 mt-0.5">
-                                        Zerado
-                                      </span>
-                                    )}
-                                  </div>
+                                  {(() => {
+                                    const latestRec = learningRecords.find((r) => r.notebook_id === nb.id);
+                                    const accuracy = latestRec?.accuracy_percentage ?? nb.accuracy_percentage;
+                                    const passNum = latestRec?.pass_number ?? nb.pass_count ?? 1;
+                                    const isConcludedOrHasRecord =
+                                      latestRec !== undefined ||
+                                      nb.accuracy_percentage !== undefined ||
+                                      Boolean(nb.pass_history && nb.pass_history.length > 0);
+
+                                    if (isConcludedOrHasRecord && accuracy !== undefined) {
+                                      if (accuracy >= 90) {
+                                        return (
+                                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 mt-1">
+                                            <Check className="h-3 w-3" />
+                                            {accuracy.toFixed(0)}% • {passNum}ª Passagem (Dominado)
+                                          </span>
+                                        );
+                                      }
+                                      return (
+                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 mt-1">
+                                          {accuracy.toFixed(0)}% • {passNum}ª Passagem (Refazer Erros)
+                                        </span>
+                                      );
+                                    }
+
+                                    if (
+                                      nb.is_completed ||
+                                      (nb.questions_count > 0 &&
+                                        (nb.questions_solved || 0) >= nb.questions_count)
+                                    ) {
+                                      return (
+                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 mt-1">
+                                          <Check className="h-3 w-3" />
+                                          Zerado
+                                        </span>
+                                      );
+                                    }
+
+                                    return null;
+                                  })()}
+                                </div>
                                 )}
                               </div>
 
@@ -766,13 +783,7 @@ export default function CadernosPage() {
         onSave={(code, data) => updateCatalogSubject(code, data)}
       />
 
-      {/* Modal de Registro Rápido de Questões */}
-      <QuestionsModal
-        isOpen={isQuestionsModalOpen}
-        onClose={() => setIsQuestionsModalOpen(false)}
-        selectedSubjectId={selectedSubjectIdForModal}
-        selectedNotebookId={selectedNotebookIdForModal}
-      />
+
 
       {/* Modal de Geração ou Reinício do Ciclo Inicial do Ciclo Contínuo */}
       <GenerateInitialCycleModal

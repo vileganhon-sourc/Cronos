@@ -37,6 +37,7 @@ export function StudyTimer({
     activeStudyCycleNumber,
     getSubjectStudyStats,
     evolutionState,
+    learningRecords,
   } = useStudyContext();
 
   const blockMinutes = currentSubject?.block_minutes || 15;
@@ -122,22 +123,25 @@ export function StudyTimer({
         });
       }
 
-      // 2. Se não mudou de matéria e o caderno ativo atual ainda NÃO foi zerado, mantém nele!
+      // 2. Se não mudou de matéria e o caderno ativo atual ainda NÃO concluiu sua passagem, mantém nele!
       if (!targetNb && !isSubjectChanged && exists) {
         const currentActiveNb = subjectNotebooks.find((nb) => nb.id === activeNotebookId);
         if (currentActiveNb) {
-          const isZerado =
+          const isConcluded =
             currentActiveNb.is_completed ||
             (currentActiveNb.questions_count > 0 &&
-              (currentActiveNb.questions_solved || 0) >= currentActiveNb.questions_count);
-          if (!isZerado) {
+              (currentActiveNb.questions_solved || 0) >= currentActiveNb.questions_count) ||
+            (currentActiveNb.accuracy_percentage !== undefined && currentActiveNb.accuracy_percentage > 0) ||
+            Boolean(currentActiveNb.pass_history && currentActiveNb.pass_history.length > 0) ||
+            learningRecords.some((r) => r.notebook_id === currentActiveNb.id);
+          if (!isConcluded) {
             targetNb = currentActiveNb;
           }
         }
       }
 
-      // 3. Se ainda não definiu (zerou caderno, trocou matéria ou 1º acesso):
-      // Usa getNextNotebookForSubject que já sabe continuar se não zerado ou avançar se zerado
+      // 3. Se ainda não definiu (concluiu caderno, trocou matéria ou 1º acesso):
+      // Usa getNextNotebookForSubject que já sabe continuar se não concluído ou avançar se concluído
       if (!targetNb && getNextNotebookForSubject && currentSubject) {
         const sCode = currentSubject.code || resolveSubjectCode(currentSubject.name, currentSubject.display_order);
         const nextSuggested = getNextNotebookForSubject(sCode, activeStudyCycleNumber);
@@ -164,6 +168,7 @@ export function StudyTimer({
     onSelectNotebook,
     getNextNotebookForSubject,
     activeStudyCycleNumber,
+    learningRecords,
   ]);
 
   const activeNb = useMemo(
@@ -433,7 +438,10 @@ export function StudyTimer({
                   activeNb &&
                   (activeNb.is_completed ||
                     (activeNb.questions_count > 0 &&
-                      (activeNb.questions_solved || 0) >= activeNb.questions_count))
+                      (activeNb.questions_solved || 0) >= activeNb.questions_count) ||
+                    (activeNb.accuracy_percentage !== undefined && activeNb.accuracy_percentage > 0) ||
+                    Boolean(activeNb.pass_history && activeNb.pass_history.length > 0) ||
+                    learningRecords.some((r) => r.notebook_id === activeNb.id))
                     ? '#34D399'
                     : '#FFFFFF',
               }}
@@ -441,7 +449,10 @@ export function StudyTimer({
                 activeNb &&
                 (activeNb.is_completed ||
                   (activeNb.questions_count > 0 &&
-                    (activeNb.questions_solved || 0) >= activeNb.questions_count))
+                    (activeNb.questions_solved || 0) >= activeNb.questions_count) ||
+                  (activeNb.accuracy_percentage !== undefined && activeNb.accuracy_percentage > 0) ||
+                  Boolean(activeNb.pass_history && activeNb.pass_history.length > 0) ||
+                  learningRecords.some((r) => r.notebook_id === activeNb.id))
                   ? 'text-emerald-400 border-emerald-500/50 focus:border-emerald-400 focus:ring-emerald-400'
                   : 'text-white border-border focus:border-primary focus:ring-primary'
               }`}
@@ -454,18 +465,32 @@ export function StudyTimer({
 
                 const solved = nb.questions_solved || 0;
                 const count = nb.questions_count || 100;
-                const isZerado = nb.is_completed || (count > 0 && solved >= count);
+                const latestRec = learningRecords.find((r) => r.notebook_id === nb.id);
+                const accuracy = latestRec?.accuracy_percentage ?? nb.accuracy_percentage;
+                const passNum = latestRec?.pass_number ?? nb.pass_count ?? 1;
+                const isConcluded =
+                  nb.is_completed ||
+                  (count > 0 && solved >= count) ||
+                  accuracy !== undefined ||
+                  Boolean(nb.pass_history && nb.pass_history.length > 0);
+
+                const optionLabel =
+                  accuracy !== undefined
+                    ? `${label} (${accuracy.toFixed(0)}% • ${passNum}ª Pass)`
+                    : isConcluded
+                    ? `${label} (Concluído)`
+                    : label;
 
                 return (
                   <option
                     key={nb.id}
                     value={nb.id}
                     className={`bg-background-card ${
-                      isZerado ? 'text-emerald-400 font-medium' : 'text-slate-200'
+                      isConcluded ? 'text-emerald-400 font-medium' : 'text-slate-200'
                     }`}
-                    style={{ color: isZerado ? '#34D399' : '#E2E8F0' }}
+                    style={{ color: isConcluded ? '#34D399' : '#E2E8F0' }}
                   >
-                    {label}
+                    {optionLabel}
                   </option>
                 );
               })}

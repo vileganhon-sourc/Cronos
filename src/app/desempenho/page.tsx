@@ -454,7 +454,6 @@ export default function DesempenhoPage() {
       <Navbar
         soundEnabled={soundEnabled}
         onToggleSound={toggleSound}
-        onOpenQuestionsModal={() => {}}
       />
 
       <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 space-y-6">

@@ -4,7 +4,6 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
-import { QuestionsModal } from '@/components/modals/QuestionsModal';
 import { useStudyContext } from '@/context/StudyContext';
 import { NotebookItem } from '@/data/initialNotebooks';
 import { SubjectMentorChat, PHASE_CONFIG } from '@/components/chat/SubjectMentorChat';
@@ -44,7 +43,6 @@ import {
 import { GenerateInitialCycleModal } from '@/components/modals/GenerateInitialCycleModal';
 
 export default function ControleAprendizadoPage() {
-  const [isQuestionsModalOpen, setIsQuestionsModalOpen] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
   const accuracyInputRef = useRef<HTMLInputElement>(null);
 
@@ -463,7 +461,6 @@ export default function ControleAprendizadoPage() {
       <Navbar
         soundEnabled={soundEnabled}
         onToggleSound={toggleSound}
-        onOpenQuestionsModal={() => setIsQuestionsModalOpen(true)}
       />
 
       <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 space-y-6">
@@ -1647,12 +1644,6 @@ export default function ControleAprendizadoPage() {
           </div>
         </div>
       </div>
-
-      {/* Modal de Registro Rápido de Questões */}
-      <QuestionsModal
-        isOpen={isQuestionsModalOpen}
-        onClose={() => setIsQuestionsModalOpen(false)}
-      />
 
       {/* Modal: Configurar Reta Final / Prova (Modo Pós-Edital) */}
       {isExamModalOpen && (

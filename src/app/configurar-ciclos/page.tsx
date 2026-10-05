@@ -4,7 +4,6 @@ import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
-import { QuestionsModal } from '@/components/modals/QuestionsModal';
 import { EditSubjectModal } from '@/components/modals/EditSubjectModal';
 import { useStudyContext, CatalogSubject } from '@/context/StudyContext';
 import {
@@ -28,8 +27,6 @@ import {
 } from 'lucide-react';
 
 export default function ConfigurarCiclosPage() {
-  const [isQuestionsModalOpen, setIsQuestionsModalOpen] = useState(false);
-
   const {
     catalogSubjects,
     catalogNotebooks,
@@ -137,7 +134,6 @@ export default function ConfigurarCiclosPage() {
       <Navbar
         soundEnabled={soundEnabled}
         onToggleSound={toggleSound}
-        onOpenQuestionsModal={() => setIsQuestionsModalOpen(true)}
       />
 
       <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 space-y-6">
@@ -726,12 +722,6 @@ export default function ConfigurarCiclosPage() {
         }}
         subject={selectedSubjectToEdit}
         onSave={(code, data) => updateCatalogSubject(code, data)}
-      />
-
-      {/* Modal de Registro Rápido de Questões */}
-      <QuestionsModal
-        isOpen={isQuestionsModalOpen}
-        onClose={() => setIsQuestionsModalOpen(false)}
       />
 
       {/* Rodapé com Copyright */}

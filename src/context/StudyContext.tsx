@@ -3002,6 +3002,14 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     });
   }, [catalogSubjects, learningRecords, userId, syncChatMessageToSupabase]);
 
+  // Executa verificação global de marcos de evolução (7 dias, quinzenal, mensal)
+  // ao hidratar o usuário e sempre que novos registros de desempenho forem lançados
+  useEffect(() => {
+    if (isHydrated && userId) {
+      checkEvolutionMilestones();
+    }
+  }, [isHydrated, userId, learningRecords.length, checkEvolutionMilestones]);
+
   const getSubjectRetention = useCallback(
     (subjectCode: string) => {
       const sCode = subjectCode.toUpperCase();
@@ -3315,12 +3323,21 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       subjectNbs = subjectNbs.slice(0, unlockedCap);
     }
 
+    // Helper: identifica se o caderno já concluiu sua passagem no TEC Concursos
+    // (seja por registro de percentual no controle de aprendizado, status concluído, ou questões zeradas)
+    const isNotebookConcluded = (nb: NotebookItem): boolean => {
+      if (nb.is_completed) return true;
+      if (nb.questions_count > 0 && (nb.questions_solved || 0) >= nb.questions_count) return true;
+      if (nb.accuracy_percentage !== undefined && nb.accuracy_percentage > 0) return true;
+      if (nb.pass_history && nb.pass_history.length > 0) return true;
+      if (learningRecords.some((r) => r.notebook_id === nb.id)) return true;
+      return false;
+    };
+
     const lastCode = getLastStudiedNotebookForSubject(code, currentCycleNumber);
     if (!lastCode) {
-      // Se nenhum caderno foi estudado, procura o primeiro não zerado
-      const firstPending = subjectNbs.find(
-        (nb) => !nb.is_completed && (nb.questions_solved || 0) < (nb.questions_count || 1)
-      );
+      // Se nenhum caderno foi estudado, procura o primeiro não concluído
+      const firstPending = subjectNbs.find((nb) => !isNotebookConcluded(nb));
       return firstPending || subjectNbs[0];
     }
 
@@ -3332,47 +3349,39 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     });
 
     if (currentIdx === -1) {
-      const firstPending = subjectNbs.find(
-        (nb) => !nb.is_completed && (nb.questions_solved || 0) < (nb.questions_count || 1)
-      );
+      const firstPending = subjectNbs.find((nb) => !isNotebookConcluded(nb));
       return firstPending || subjectNbs[0];
     }
 
     const currentNb = subjectNbs[currentIdx];
-    const isZerado =
-      currentNb.is_completed ||
-      (currentNb.questions_count > 0 && (currentNb.questions_solved || 0) >= currentNb.questions_count);
+    const isConcluded = isNotebookConcluded(currentNb);
 
     // REGRA DE CONTINUIDADE:
-    // Se o caderno atual NÃO foi zerado ainda, CONTINUA nele no próximo bloco!
-    if (!isZerado) {
+    // Se o caderno atual NÃO concluiu sua passagem ainda, CONTINUA nele no próximo bloco!
+    if (!isConcluded) {
       return currentNb;
     }
 
-    // Se o caderno atual FOI zerado, procura o próximo caderno pendente na ordem a partir dele
+    // Se o caderno atual FOI concluído nesta passagem, avança para o próximo caderno pendente na ordem a partir dele
     for (let i = currentIdx + 1; i < subjectNbs.length; i++) {
       const nextNb = subjectNbs[i];
-      const nextZerado =
-        nextNb.is_completed ||
-        (nextNb.questions_count > 0 && (nextNb.questions_solved || 0) >= nextNb.questions_count);
-      if (!nextZerado) {
+      if (!isNotebookConcluded(nextNb)) {
         return nextNb;
       }
     }
 
-    // Se todos a partir de currentIdx estiverem zerados, busca algum anterior que não esteja zerado
+    // Se todos a partir de currentIdx concluíram, busca algum anterior pendente
     for (let i = 0; i < currentIdx; i++) {
       const prevNb = subjectNbs[i];
-      const prevZerado =
-        prevNb.is_completed ||
-        (prevNb.questions_count > 0 && (prevNb.questions_solved || 0) >= prevNb.questions_count);
-      if (!prevZerado) {
+      if (!isNotebookConcluded(prevNb)) {
         return prevNb;
       }
     }
 
-    // Se absolutamente TODOS os cadernos da matéria estão zerados, retorna o atual
-    return currentNb;
+    // Se absolutamente TODOS os cadernos liberados já concluíram esta passagem,
+    // avança ciclicamente para o próximo na fila para a nova rodada
+    const nextIdx = (currentIdx + 1) % subjectNbs.length;
+    return subjectNbs[nextIdx] || currentNb;
   };
 
   const setCycleSubjectNotebooks = (

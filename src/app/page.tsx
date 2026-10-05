@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import Link from 'next/link';
+import { Sparkles, ArrowRight } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { StudyTimer } from '@/components/timer/StudyTimer';
 import { ActiveCycleQueue } from '@/components/cycle/ActiveCycleQueue';
-import { QuestionsModal } from '@/components/modals/QuestionsModal';
 import { AddSubjectToContinuousCycleModal } from '@/components/modals/AddSubjectToContinuousCycleModal';
 import { GenerateInitialCycleModal } from '@/components/modals/GenerateInitialCycleModal';
 import { Footer } from '@/components/layout/Footer';
@@ -25,7 +26,6 @@ export default function Home() {
     soundEnabled,
     toggleSound,
     recordStudyTime,
-    recordQuestions,
     assignNotebookToBlock,
     getLastStudiedNotebookForSubject,
     getNextNotebookForSubject,
@@ -33,6 +33,7 @@ export default function Home() {
     addSubjectToCycle,
     evolutionState,
     resetActiveCycleBlocksForNewRound,
+    subjectChatMessages,
   } = useStudyContext();
 
   const [currentPointerId, setCurrentPointerId] = useState<string | null>(null);
@@ -42,7 +43,6 @@ export default function Home() {
   const [hideCompleted, setHideCompleted] = useState<boolean>(false);
 
   // Modais
-  const [isQuestionsModalOpen, setIsQuestionsModalOpen] = useState<boolean>(false);
   const [isAddSubjectModalOpen, setIsAddSubjectModalOpen] = useState<boolean>(false);
   const [isInitialCycleModalOpen, setIsInitialCycleModalOpen] = useState<boolean>(false);
 
@@ -96,6 +96,17 @@ export default function Home() {
       `CA${String(currentNotebook.display_order).padStart(2, '0')}`
     );
   }, [currentNotebook]);
+
+  // Notificações e Ações do Mentor do Método
+  const pendingTecActions = useMemo(() => {
+    return (subjectChatMessages || []).filter(
+      (m) => m.metadata?.tec_action_required && !m.metadata?.tec_action_completed
+    );
+  }, [subjectChatMessages]);
+
+  const unreadNotifs = useMemo(() => {
+    return (evolutionState?.notifications || []).filter((n) => !n.read);
+  }, [evolutionState?.notifications]);
 
   // Atribuição automática do caderno escolhido ao bloco em sequência da matéria
   useEffect(() => {
@@ -203,54 +214,44 @@ export default function Home() {
     }
   };
 
-  // Registro de Questões (HU-11)
-  const handleSaveQuestions = (
-    subjectId: string,
-    solved: number,
-    correct: number,
-    notes?: string,
-    notebookId?: string
-  ) => {
-    // QuestionsModal já chama addQuestionRecord, mantendo StudyContext sincronizado
-    if (activeCycle) {
-      (async () => {
-        try {
-          const isUUID = (str: string) =>
-            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
-          if (!isUUID(activeCycle.id) || !isUUID(subjectId)) return;
-          const { data: { session } } = await supabase.auth.getSession();
-          if (!session?.user) return;
-
-          await supabase.from('study_sessions').insert({
-            user_id: session.user.id,
-            cycle_id: activeCycle.id,
-            subject_id: subjectId,
-            duration_seconds: 0,
-            blocks_count: 0,
-            mode: 'countdown',
-            questions_solved: solved,
-            questions_correct: correct,
-            notes: notes || null,
-            completed_at: new Date().toISOString(),
-          });
-        } catch (e) {
-          console.warn('Fallback para persistência local:', e);
-        }
-      })();
-    }
-  };
-
   return (
     <main className="min-h-screen bg-background pb-28 sm:pb-16">
       {/* Top Navbar */}
       <Navbar
         soundEnabled={soundEnabled}
         onToggleSound={toggleSound}
-        onOpenQuestionsModal={() => setIsQuestionsModalOpen(true)}
       />
 
       {/* Conteúdo Central Vertical Mobile-First (Cronômetro no topo, Ciclo abaixo) */}
       <div className="mx-auto max-w-2xl px-4 pt-6 sm:px-6 space-y-6">
+        {/* Banner de Orientações do Mentor e Marcos Metodológicos */}
+        {(pendingTecActions.length > 0 || unreadNotifs.length > 0) && (
+          <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/15 via-background-card to-amber-500/10 p-4 shadow-lg flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300">
+                <Sparkles className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-white truncate">
+                  {pendingTecActions.length > 0
+                    ? `${pendingTecActions.length} Orientação(ões) do Mentor no TEC Concursos!`
+                    : `${unreadNotifs.length} Novo(s) aviso(s) do Método do Ciclo Contínuo!`}
+                </p>
+                <p className="text-[11px] text-slate-300 truncate">
+                  {pendingTecActions[0]?.message || unreadNotifs[0]?.title || 'Confira seu progresso e orientações pedagógicas.'}
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/controle-aprendizado"
+              className="shrink-0 flex items-center gap-1.5 rounded-xl bg-amber-500/25 px-3 py-1.5 text-xs font-bold text-amber-200 border border-amber-500/40 hover:bg-amber-500/35 transition active:scale-95"
+            >
+              <span>Ver</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        )}
+
         {/* ELEMENTO 1: Cronômetro de Estudo Líquido */}
         <section aria-label="Cronômetro">
           <StudyTimer
@@ -284,16 +285,6 @@ export default function Home() {
           />
         </section>
       </div>
-
-      {/* Modal de Registro Rápido de Questões (HU-11) */}
-      <QuestionsModal
-        isOpen={isQuestionsModalOpen}
-        onClose={() => setIsQuestionsModalOpen(false)}
-        subjects={activeCycleSubjects}
-        selectedSubjectId={currentSubject?.id}
-        selectedNotebookId={selectedNotebookId}
-        onSave={handleSaveQuestions}
-      />
 
       {/* Modal de Adição de Matéria ao Ciclo Contínuo (Desbloqueio por Desempenho) */}
       <AddSubjectToContinuousCycleModal
