@@ -2,12 +2,14 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Sparkles, ArrowRight } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { StudyTimer } from '@/components/timer/StudyTimer';
 import { ActiveCycleQueue } from '@/components/cycle/ActiveCycleQueue';
 import { AddSubjectToContinuousCycleModal } from '@/components/modals/AddSubjectToContinuousCycleModal';
 import { GenerateInitialCycleModal } from '@/components/modals/GenerateInitialCycleModal';
+import { BlockCompletedModal } from '@/components/modals/BlockCompletedModal';
 import { Footer } from '@/components/layout/Footer';
 import { CycleSubject } from '@/types/database';
 import { createClient } from '@/lib/supabase/client';
@@ -36,6 +38,7 @@ export default function Home() {
     subjectChatMessages,
   } = useStudyContext();
 
+  const router = useRouter();
   const [currentPointerId, setCurrentPointerId] = useState<string | null>(null);
   const [selectedNotebookId, setSelectedNotebookId] = useState<string>('');
 
@@ -45,6 +48,15 @@ export default function Home() {
   // Modais
   const [isAddSubjectModalOpen, setIsAddSubjectModalOpen] = useState<boolean>(false);
   const [isInitialCycleModalOpen, setIsInitialCycleModalOpen] = useState<boolean>(false);
+  const [completedBlockModalData, setCompletedBlockModalData] = useState<{
+    subject: CycleSubject;
+    notebookCode?: string;
+    notebookTitle?: string;
+    durationMinutes: number;
+    totalStudiedMinutes: number;
+    allocatedMinutes: number;
+    isExtraBlock: boolean;
+  } | null>(null);
 
   // Garante que o Ciclo Contínuo ativo permaneça sempre válido (Ciclo 1)
   useEffect(() => {
@@ -120,13 +132,6 @@ export default function Home() {
 
     const blockMins = currentSubject.block_minutes || 15;
     const completedBlocks = Math.floor((currentSubject.studied_minutes || 0) / blockMins);
-    const totalBlocks =
-      currentSubject.blocks ||
-      Math.max(1, Math.round((currentSubject.allocated_minutes || 60) / blockMins));
-
-    // Se já concluiu todos os blocos desta matéria, não há próximo bloco a atribuir
-    if (completedBlocks >= totalBlocks) return;
-
     const currentBlockIndex = completedBlocks;
     const existing = currentSubject.assigned_notebooks?.[currentBlockIndex];
 
@@ -179,7 +184,21 @@ export default function Home() {
     const newSubjectStudied = currentSubject.studied_minutes + minutesStudied;
     const isSubjectCompleted = newSubjectStudied >= currentSubject.allocated_minutes;
 
+    const isExtra = currentSubject.studied_minutes >= currentSubject.allocated_minutes;
     const targetCode = currentNotebookCode || (currentNotebook ? `CA${String(currentNotebook.display_order).padStart(2, '0')}` : undefined);
+    const targetTitle = currentNotebook
+      ? (currentNotebook.name.split(' - ').slice(2).join(' - ') || currentNotebook.topics || currentNotebook.name)
+      : undefined;
+
+    setCompletedBlockModalData({
+      subject: currentSubject,
+      notebookCode: targetCode,
+      notebookTitle: targetTitle,
+      durationMinutes: minutesStudied,
+      totalStudiedMinutes: newSubjectStudied,
+      allocatedMinutes: currentSubject.allocated_minutes,
+      isExtraBlock: isExtra,
+    });
 
     // Atualiza estado no StudyContext e persiste com segurança no Supabase
     recordStudyTime(activeStudyCycleNumber, currentSubject.id, minutesStudied, targetCode);
@@ -265,10 +284,10 @@ export default function Home() {
           />
         </section>
 
-        {/* ELEMENTO 2: Fila do Ciclo Contínuo */}
-        <section aria-label="Fila do Ciclo Contínuo">
+        {/* ELEMENTO 2: Ciclo Contínuo */}
+        <section aria-label="Ciclo Contínuo">
           <ActiveCycleQueue
-            cycleName="Fila do Ciclo Contínuo"
+            cycleName="Ciclo Contínuo"
             subjects={activeCycleSubjects}
             currentPointerId={currentPointerId}
             onSelectSubject={(subject) => setCurrentPointerId(subject.id)}
@@ -285,6 +304,21 @@ export default function Home() {
           />
         </section>
       </div>
+
+      {/* Modal Celebratório de Conclusão de Bloco (Segundo Plano / Mobile / Retorno) */}
+      <BlockCompletedModal
+        isOpen={Boolean(completedBlockModalData)}
+        onClose={() => setCompletedBlockModalData(null)}
+        subject={completedBlockModalData?.subject || null}
+        notebookCode={completedBlockModalData?.notebookCode}
+        notebookTitle={completedBlockModalData?.notebookTitle}
+        durationMinutes={completedBlockModalData?.durationMinutes}
+        totalStudiedMinutes={completedBlockModalData?.totalStudiedMinutes}
+        allocatedMinutes={completedBlockModalData?.allocatedMinutes}
+        isExtraBlock={completedBlockModalData?.isExtraBlock}
+        onContinue={() => setCompletedBlockModalData(null)}
+        onOpenQuestions={() => router.push('/controle-aprendizado')}
+      />
 
       {/* Modal de Adição de Matéria ao Ciclo Contínuo (Desbloqueio por Desempenho) */}
       <AddSubjectToContinuousCycleModal

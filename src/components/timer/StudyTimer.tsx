@@ -96,10 +96,7 @@ export function StudyTimer({
     }
 
     const blockMins = currentSubject.block_minutes || 15;
-    const currentBlockIdx = Math.min(
-      (currentSubject.blocks || 4) - 1,
-      Math.floor((currentSubject.studied_minutes || 0) / blockMins)
-    );
+    const currentBlockIdx = Math.floor((currentSubject.studied_minutes || 0) / blockMins);
 
     const isSubjectChanged = prevSubjectIdRef.current !== currentSubject.id;
     const isBlockChanged = prevBlockIdxRef.current !== currentBlockIdx;
@@ -210,7 +207,7 @@ export function StudyTimer({
 
     sendTimerNotification(
       '⏰ Bloco Finalizado!',
-      `Você completou o bloco de ${currentSubject.name} (${activeNotebookCode || 'Estudo'}).`
+      `${currentSubject.name}${activeNotebookCode ? ` • Caderno ${activeNotebookCode}` : ''} (+15m contabilizados)`
     );
 
     const blocksCount = currentSubject?.blocks || Math.max(1, Math.round(studiedSeconds / 900));

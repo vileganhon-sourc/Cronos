@@ -1,0 +1,26 @@
+{
+  "name": "Cronos - Ciclos de Estudo Contínuo",
+  "short_name": "Cronos",
+  "description": "Sistema de estudo por ciclos com blocos líquidos de 15 minutos, gamificação e analytics para concurseiros.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B0914",
+  "theme_color": "#8B5CF6",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

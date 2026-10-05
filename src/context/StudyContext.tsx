@@ -1603,10 +1603,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     const currentStudied = targetSub?.studied_minutes || 0;
     const newStudied = currentStudied + minutes;
     const blockMins = targetSub?.block_minutes || 15;
-    const blockIdx = Math.min(
-      (targetSub?.blocks || 4) - 1,
-      Math.floor(currentStudied / blockMins)
-    );
+    const blockIdx = Math.floor(currentStudied / blockMins);
 
     let updatedAssignments: string[] = [];
     let subCode = targetSub?.code || (targetSub ? resolveSubjectCode(targetSub.name) : '');

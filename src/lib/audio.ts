@@ -222,12 +222,14 @@ export const requestNotificationPermission = async () => {
 export const sendTimerNotification = (title: string, body: string) => {
   if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
     try {
-      new Notification(title, {
+      const options: NotificationOptions = {
         body,
-        icon: '/favicon.ico',
-        badge: '/favicon.ico',
+        icon: '/icon.png',
+        badge: '/icon-192.png',
         tag: 'cronos-study-timer',
-      });
+        silent: false,
+      };
+      new Notification(title, options);
     } catch {}
   }
 };

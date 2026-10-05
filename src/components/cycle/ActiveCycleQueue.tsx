@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Check, Eye, EyeOff, Lock, RotateCw, RotateCcw, BookOpen, Pencil, Sparkles, Plus, Clock, Sliders } from 'lucide-react';
+import { Check, Eye, EyeOff, RotateCw, BookOpen, Pencil, Sparkles, Clock, Flame } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 import { NotebookItem } from '@/data/initialNotebooks';
 import { resolveSubjectCode, useStudyContext } from '@/context/StudyContext';
@@ -86,107 +86,41 @@ export function ActiveCycleQueue({
 
   return (
     <div className="w-full rounded-2xl border border-border bg-background-card p-4 sm:p-6 shadow-xl transition-all">
-      {/* Topo do Elemento: Título 'Fila do Ciclo Contínuo' com Ações */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border/60">
-        <div className="flex items-center gap-2">
+      {/* Topo do Elemento: Título 'Ciclo Contínuo' com Ações Essenciais */}
+      <div className="flex items-center justify-between gap-3 pb-3 border-b border-border/60">
+        <div className="flex items-center gap-2.5">
           <RotateCw className="h-5 w-5 text-primary-light shrink-0" />
           <h2 className="text-base sm:text-lg font-bold tracking-wide text-slate-100">
-            Fila do Ciclo Contínuo
+            Ciclo Contínuo
           </h2>
           {totalSubjects > 0 && (
-            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/20 text-primary-light border border-primary/30">
-              {totalSubjects} {totalSubjects === 1 ? 'matéria ativa' : 'matérias ativas'}
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-primary/20 text-primary-light border border-primary/30">
+              {totalSubjects} {totalSubjects === 1 ? 'matéria' : 'matérias'}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Adição de Matéria por Desempenho (Opção A) */}
-          {totalSubjects > 0 && onOpenAddSubjectModal && (
-            totalSubjects < (evolutionState?.unlocked_subjects_count || 3) ? (
-              <button
-                type="button"
-                onClick={onOpenAddSubjectModal}
-                title="Adicionar nova matéria liberada por desempenho à fila"
-                className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/25 hover:border-emerald-500/60 active:scale-95 shadow-sm shadow-emerald-500/20"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Adicionar Matéria ({totalSubjects}/{evolutionState?.unlocked_subjects_count || 3})</span>
-                <span className="sm:hidden">+ Matéria ({totalSubjects}/{evolutionState?.unlocked_subjects_count || 3})</span>
-              </button>
-            ) : (
-              <span
-                title="Novas vagas são desbloqueadas conforme sua taxa de acertos e evolução no TEC Concursos"
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-300 bg-background/50 border border-border/60"
-              >
-                <span className="font-mono text-emerald-400 font-bold">{totalSubjects}/{evolutionState?.unlocked_subjects_count || 3}</span>
-                <span>vagas</span>
-                <span className="text-slate-600">•</span>
-                <span className="text-[10px] text-slate-400">Expansão por Desempenho</span>
-              </span>
-            )
-          )}
-
-          {onOpenInitialCycleModal && (
+        <div className="flex items-center gap-2">
+          {/* Toggle Ocultar Concluídas (HU-08) */}
+          {totalSubjects > 0 && (
             <button
-              onClick={onOpenInitialCycleModal}
-              title={
-                totalSubjects > 0
-                  ? 'Reiniciar Ciclo Inicial (3 Matérias)'
-                  : 'Configurar 3 matérias iniciais do Ciclo Contínuo'
-              }
-              className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
-                totalSubjects > 0
-                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/60'
-                  : 'border-primary/30 bg-primary/10 text-primary-light hover:bg-primary/20 hover:border-primary/50'
-              }`}
+              onClick={onToggleHideCompleted}
+              className="flex items-center gap-1.5 rounded-xl border border-border/80 bg-background/60 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-border-hover hover:text-white active:scale-95"
             >
-              {totalSubjects > 0 ? (
-                <RotateCcw className="h-3.5 w-3.5 text-amber-300" />
+              {hideCompleted ? (
+                <>
+                  <Eye className="h-3.5 w-3.5 text-slate-400" />
+                  <span>Mostrar Concluídas</span>
+                </>
               ) : (
-                <Sparkles className="h-3.5 w-3.5" />
+                <>
+                  <EyeOff className="h-3.5 w-3.5 text-slate-400" />
+                  <span>Ocultar Concluídas</span>
+                </>
               )}
-              <span className="hidden sm:inline">
-                {totalSubjects > 0 ? 'Reiniciar Ciclo Inicial' : '3 Matérias Iniciais'}
-              </span>
             </button>
           )}
-
-          {/* Link direto para Configurar Ciclos */}
-          <Link
-            href="/configurar-ciclos"
-            title="Ajustar ordem das matérias, tempos e cadernos do ciclo"
-            className="flex items-center gap-1.5 rounded-xl border border-border/80 bg-background/60 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-primary/50 hover:text-white active:scale-95"
-          >
-            <Sliders className="h-3.5 w-3.5 text-primary-light" />
-            <span className="hidden sm:inline">Configurar Ciclo</span>
-            <span className="sm:hidden">Ajustar</span>
-          </Link>
-
-          {/* Toggle Ocultar Concluídas (HU-08) */}
-          <button
-            onClick={onToggleHideCompleted}
-            className="flex items-center gap-1.5 rounded-xl border border-border bg-background/60 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-border-hover hover:text-white active:scale-95"
-          >
-            {hideCompleted ? (
-              <>
-                <Eye className="h-3.5 w-3.5 text-slate-400" />
-                <span>Mostrar Concluídas</span>
-              </>
-            ) : (
-              <>
-                <EyeOff className="h-3.5 w-3.5 text-slate-400" />
-                <span>Ocultar Concluídas</span>
-              </>
-            )}
-          </button>
         </div>
-      </div>
-
-      {/* Dica de interação */}
-      <div className="my-3 text-[11px] text-slate-400 flex items-center justify-between">
-        <span>Toque na matéria para selecionar no cronômetro</span>
-        <span className="hidden sm:inline-block text-primary-light">Dica: clique nos blocos concluídos para trocar o caderno</span>
       </div>
 
       {/* Lista de Cards de Matérias */}
@@ -199,7 +133,7 @@ export function ActiveCycleQueue({
               </div>
               <div className="space-y-1.5 max-w-md">
                 <h3 className="text-base font-bold text-white">
-                  Fila do Ciclo Contínuo Vazia
+                  Ciclo Contínuo Vazio
                 </h3>
                 <p className="text-xs text-slate-300 leading-relaxed">
                   Abençoado, para iniciar sua preparação sem sobrecarga, o Método do Ciclo Contínuo inicia com <strong className="text-white font-semibold">3 disciplinas prioritárias</strong> e 5 cadernos sequenciais para cada uma.
@@ -234,19 +168,15 @@ export function ActiveCycleQueue({
           filteredSubjects.map((subject) => {
             const isPointer = subject.id === currentPointerId;
             const blockMins = subject.block_minutes || 15;
-            const totalBlocks =
+            const targetBlocks =
               subject.blocks || Math.max(1, Math.round(subject.allocated_minutes / blockMins));
-            const completedBlocks = Math.min(
-              totalBlocks,
-              Math.floor(subject.studied_minutes / blockMins)
-            );
+            const completedBlocks = Math.floor(subject.studied_minutes / blockMins);
+            const totalDisplayBlocks = Math.max(targetBlocks, completedBlocks + (isPointer ? 1 : 0));
             const percent =
               subject.allocated_minutes > 0
-                ? Math.min(
-                    100,
-                    Math.round((subject.studied_minutes / subject.allocated_minutes) * 100)
-                  )
+                ? Math.round((subject.studied_minutes / subject.allocated_minutes) * 100)
                 : 0;
+            const isTargetAchieved = subject.studied_minutes >= subject.allocated_minutes;
 
             // Formatação de minutos para horas e minutos
             const formatDuration = (mins: number) => {
@@ -314,10 +244,21 @@ export function ActiveCycleQueue({
                       </div>
 
                       <div className="mt-1 flex items-center gap-2.5 text-xs text-slate-300 flex-wrap">
-                        <span>
-                          {formatDuration(subject.studied_minutes)} de{' '}
-                          {formatDuration(subject.allocated_minutes)} ·{' '}
+                        <span className="flex items-center gap-1.5 flex-wrap">
+                          <span>
+                            {formatDuration(subject.studied_minutes)} de{' '}
+                            {formatDuration(subject.allocated_minutes)}
+                          </span>
+                          <span className="text-slate-500">·</span>
                           <strong className="text-emerald-400 font-bold">{percent}%</strong>
+                          {isTargetAchieved && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 inline-flex items-center gap-1">
+                              <Sparkles className="h-3 w-3 text-emerald-400" />
+                              {subject.studied_minutes > subject.allocated_minutes
+                                ? `+${formatDuration(subject.studied_minutes - subject.allocated_minutes)} Bônus`
+                                : 'Meta Batida! 🎯'}
+                            </span>
+                          )}
                         </span>
                         <span className="text-slate-600 hidden sm:inline">•</span>
                         <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1.5 flex-wrap">
@@ -331,9 +272,10 @@ export function ActiveCycleQueue({
 
                       {/* Visualizador de Blocos com Cadernos Atribuídos (CLICÁVEIS APENAS PARA BLOCOS CONCLUÍDOS) */}
                       <div className="mt-3 flex items-center gap-1.5 flex-wrap">
-                        {Array.from({ length: totalBlocks }).map((_, idx) => {
+                        {Array.from({ length: totalDisplayBlocks }).map((_, idx) => {
                           const isFilled = idx < completedBlocks;
                           const isCurrent = isPointer && idx === completedBlocks;
+                          const isExtra = idx >= targetBlocks;
                           const assignedCode =
                             subject.assigned_notebooks?.[idx] ||
                             (isCurrent && selectedNotebookCode ? selectedNotebookCode : null);
@@ -355,22 +297,26 @@ export function ActiveCycleQueue({
                               title={
                                 isFilled
                                   ? assignedCode
-                                    ? `Bloco ${idx + 1}: ${assignedCode} (Clique para alterar o caderno)`
-                                    : `Bloco ${idx + 1} Concluído (Clique para alterar o caderno)`
+                                    ? `${isExtra ? '⚡ Bloco Bônus' : 'Bloco'} ${idx + 1}: ${assignedCode} (Clique para alterar o caderno)`
+                                    : `${isExtra ? '⚡ Bloco Bônus' : 'Bloco'} ${idx + 1} Concluído (Clique para alterar o caderno)`
                                   : isCurrent
-                                  ? `Bloco ${idx + 1} (Em andamento - selecione o caderno no cronômetro)`
+                                  ? `${isExtra ? '⚡ Bloco Bônus' : 'Bloco'} ${idx + 1} (Em andamento - selecione o caderno no cronômetro)`
                                   : `Bloco ${idx + 1} (Pendente)`
                               }
                               className={`group/blk relative h-7 sm:h-8 min-w-[42px] px-2 rounded-xl border flex items-center justify-center gap-1 text-xs font-mono font-bold transition-all select-none ${
                                 isFilled
-                                  ? 'border-primary bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.35)] hover:brightness-110 cursor-pointer active:scale-95'
+                                  ? isExtra
+                                    ? 'border-emerald-500/60 bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/30 shadow-[0_0_12px_rgba(16,185,129,0.25)] hover:brightness-110 cursor-pointer active:scale-95'
+                                    : 'border-primary bg-primary text-white shadow-[0_0_10px_rgba(139,92,246,0.35)] hover:brightness-110 cursor-pointer active:scale-95'
                                   : isCurrent
-                                  ? 'border-primary/60 bg-primary/20 text-primary-light ring-1 ring-primary/40 shadow-[0_0_12px_rgba(139,92,246,0.2)] cursor-default opacity-90'
+                                  ? isExtra
+                                    ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-300 ring-1 ring-emerald-500/40 shadow-[0_0_12px_rgba(16,185,129,0.2)] cursor-default opacity-90 animate-pulse'
+                                    : 'border-primary/60 bg-primary/20 text-primary-light ring-1 ring-primary/40 shadow-[0_0_12px_rgba(139,92,246,0.2)] cursor-default opacity-90'
                                   : 'border-border/50 bg-background/40 text-slate-500 cursor-not-allowed opacity-50'
                               }`}
                             >
                               {isFilled && <Check className="h-3.5 w-3.5 stroke-[3] shrink-0" />}
-                              <span>{assignedCode || `B${idx + 1}`}</span>
+                              <span>{assignedCode || (isExtra ? `+${idx - targetBlocks + 1}` : `B${idx + 1}`)}</span>
                               {isFilled && (
                                 <span className="hidden group-hover/blk:inline-block ml-0.5 opacity-80">
                                   <Pencil className="h-2.5 w-2.5" />
