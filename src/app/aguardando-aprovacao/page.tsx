@@ -159,7 +159,7 @@ export default function AguardandoAprovacaoPage() {
         {/* Rodapé com Copyright */}
         <div className="mt-8 text-center text-xs text-slate-500 space-y-1">
           <p>
-            &copy; 2026 <strong className="text-slate-300 font-semibold">Cronos</strong> <span className="font-mono text-primary-light text-[11px]">v1.2.15</span>
+            &copy; 2026 <strong className="text-slate-300 font-semibold">Cronos</strong> <span className="font-mono text-primary-light text-[11px]">v1.2.16</span>
           </p>
           <p className="text-[11px] text-slate-400">
             Desenvolvido por <strong className="text-slate-300 font-medium">Daniel Espíndola</strong>.

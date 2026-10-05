@@ -24,27 +24,28 @@ import {
   CheckSquare,
   Square,
   ListChecks,
+  Sliders,
+  Sparkles,
 } from 'lucide-react';
 
 export default function ConfigurarCiclosPage() {
   const {
+    activeCycle,
+    activeStudyCycleNumber,
     catalogSubjects,
     catalogNotebooks,
-    cycles,
     soundEnabled,
     toggleSound,
     addSubjectToCycle,
     removeSubjectFromCycle,
-    updateCycleSubjectBlocks,
     updateCycleSubjectTime,
     reorderCycleSubjects,
     toggleCycleSubjectNotebook,
     selectAllCycleSubjectNotebooks,
-    createCycle,
     updateCatalogSubject,
+    evolutionState,
   } = useStudyContext();
 
-  const [activeCycleNumber, setActiveCycleNumber] = useState<number>(1);
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
   const [searchQueries, setSearchQueries] = useState<Record<string, string>>({});
 
@@ -60,22 +61,42 @@ export default function ConfigurarCiclosPage() {
     }
   };
 
-  // Modal de Inclusão de Matéria do Acervo no Ciclo
+  // Modal de Inclusão de Matéria do Acervo na Fila Contínua
   const [isAddSubjectModalOpen, setIsAddSubjectModalOpen] = useState(false);
   const [selectedSubjectCodeToAdd, setSelectedSubjectCodeToAdd] = useState<string>('');
   const [selectedInitialBlocks, setSelectedInitialBlocks] = useState<number>(4);
 
-  // Ciclo ativo selecionado
-  const currentCycle = useMemo(
-    () => cycles.find((c) => c.cycle_number === activeCycleNumber) || cycles[0],
-    [cycles, activeCycleNumber]
-  );
+  // Ciclo Ativo (Fila Única do Ciclo Contínuo)
+  const currentCycle = activeCycle;
+  const activeCycleNumber = activeStudyCycleNumber || activeCycle?.cycle_number || 1;
 
-  // Matérias do catálogo que ainda NÃO estão neste ciclo
+  // Limite pedagógico: novas vagas são desbloqueadas por rendimento (>=70% de acertos no TEC)
+  const unlockedCap = evolutionState?.unlocked_subjects_count || 3;
+  const currentSubjectsCount = currentCycle?.subjects?.length || 0;
+  const canAddSubject = currentSubjectsCount < unlockedCap;
+
+  // Matérias do catálogo que ainda NÃO estão na fila contínua
   const availableSubjectsForCycle = useMemo(() => {
-    const currentCodes = new Set(currentCycle.subjects.map((s) => s.code));
+    const currentCodes = new Set((currentCycle?.subjects || []).map((s) => s.code));
     return catalogSubjects.filter((s) => !currentCodes.has(s.code));
-  }, [catalogSubjects, currentCycle.subjects]);
+  }, [catalogSubjects, currentCycle?.subjects]);
+
+  // Tempo total planejado para a rodada completa da esteira
+  const totalCycleMinutes = useMemo(() => {
+    return (currentCycle?.subjects || []).reduce(
+      (acc, s) => acc + (s.total_minutes || s.blocks * (s.block_minutes || 15)),
+      0
+    );
+  }, [currentCycle]);
+
+  // Total de cadernos ativos selecionados na fila contínua
+  const totalActiveNotebooks = useMemo(() => {
+    return (currentCycle?.subjects || []).reduce((acc, s) => {
+      const subjectNotebooks = catalogNotebooks.filter((nb) => nb.subject_code === s.code);
+      const selectedIds = s.selected_notebook_ids ?? subjectNotebooks.slice(0, 5).map((nb) => nb.id);
+      return acc + selectedIds.length;
+    }, 0);
+  }, [currentCycle, catalogNotebooks]);
 
   // Opções de Duração dos Blocos (em minutos)
   const BLOCK_DURATION_OPTIONS = [15, 20, 25, 30, 45, 50, 60, 90];
@@ -104,21 +125,16 @@ export default function ConfigurarCiclosPage() {
     updateCycleSubjectTime(activeCycleNumber, subjectId, newTotalMins, currentBlockMins);
   };
 
-  // Stepper Rápido de Blocos (+ / -)
-  const handleStepBlocks = (subjectId: string, currentBlocks: number, currentBlockMins: number, delta: number) => {
-    const newBlocks = Math.max(1, Math.min(32, currentBlocks + delta));
-    const newTotal = newBlocks * currentBlockMins;
-    updateCycleSubjectTime(activeCycleNumber, subjectId, newTotal, currentBlockMins);
-  };
-
   // Alterna expansão de cadernos
   const toggleExpand = (code: string) => {
     setExpandedSubjects((prev) => ({ ...prev, [code]: !prev[code] }));
   };
 
-  // Submissão da Inclusão da Matéria no Ciclo
+  // Submissão da Inclusão da Matéria na Fila Contínua
   const handleConfirmAddSubject = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canAddSubject) return;
+
     const code = selectedSubjectCodeToAdd || availableSubjectsForCycle[0]?.code;
     if (!code) return;
 
@@ -138,98 +154,136 @@ export default function ConfigurarCiclosPage() {
 
       <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 space-y-6">
         {/* ========================================================= */}
-        {/* BANNER DO TOPO: Configurar Ciclos                         */}
+        {/* BANNER DO TOPO: Configurar Ciclo (Fila Contínua)          */}
         {/* ========================================================= */}
         <div className="rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <BookOpen className="h-5 w-5 text-primary-light" />
-              <h1 className="text-base sm:text-lg font-bold text-white tracking-wide">
-                Configurar Ciclos
-              </h1>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Sliders className="h-5 w-5 text-primary-light" />
+                <h1 className="text-base sm:text-lg font-bold text-white tracking-wide">
+                  Configurar Ciclo
+                </h1>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/20 text-primary-light border border-primary/30">
+                  Fila Contínua
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 max-w-xl">
+                Organize a ordem das matérias, ajuste a carga horária em blocos e selecione os cadernos integrantes da sua esteira contínua de estudos.
+              </p>
             </div>
 
-            <button
-              onClick={() => {
-                const nextNumber = cycles.length + 1;
-                createCycle(`Ciclo ${nextNumber}: Novo Planejamento`);
-                setActiveCycleNumber(nextNumber);
-              }}
-              className="flex items-center gap-1.5 rounded-xl border border-border bg-background/60 px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:border-border-hover hover:text-white shrink-0 self-start sm:self-center"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Criar Novo Ciclo</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link
+                href="/"
+                className="flex items-center gap-1.5 rounded-xl border border-border bg-background/60 px-3.5 py-2 text-xs font-semibold text-slate-300 transition hover:border-primary/50 hover:text-white active:scale-95"
+              >
+                <Clock className="h-3.5 w-3.5 text-primary-light" />
+                <span>Voltar ao Estudo</span>
+              </Link>
+            </div>
           </div>
 
-          {/* Abas dos Ciclos (Navegáveis livremente para planejamento) */}
-          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
-            {cycles.map((c) => {
-              const isSelected = c.cycle_number === activeCycleNumber;
-              return (
-                <button
-                  key={c.id}
-                  onClick={() => setActiveCycleNumber(c.cycle_number)}
-                  className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition active:scale-95 ${
-                    isSelected
-                      ? 'bg-primary text-white shadow-md shadow-primary/30 ring-1 ring-primary-light'
-                      : 'border border-border bg-background/50 text-slate-400 hover:border-border-hover hover:text-slate-200'
-                  }`}
-                >
-                  <span>Ciclo {c.cycle_number}</span>
-                  {c.cycle_number === 1 && (
-                    <span className="rounded-md bg-purple-950 px-1.5 py-0.5 text-[10px] text-primary-light">
-                      Na Tela
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+          {/* Métricas e Capacidade da Fila Contínua */}
+          <div className="mt-5 grid grid-cols-2 sm:grid-cols-3 gap-3 border-t border-border/60 pt-4">
+            <div className="rounded-xl border border-border/70 bg-background/40 p-3">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Disciplinas na Fila
+              </span>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="font-mono text-base font-bold text-white">
+                  {currentSubjectsCount}
+                </span>
+                <span className="text-xs text-slate-400">/ {unlockedCap} vagas liberadas</span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border/70 bg-background/40 p-3">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Tempo da Rodada
+              </span>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="font-mono text-base font-bold text-emerald-400">
+                  {formatMinutesToHours(totalCycleMinutes)}
+                </span>
+                <span className="text-xs text-slate-400">líquidos</span>
+              </div>
+            </div>
+
+            <div className="col-span-2 sm:col-span-1 rounded-xl border border-border/70 bg-background/40 p-3">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Cadernos em Rotação
+              </span>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="font-mono text-base font-bold text-primary-light">
+                  {totalActiveNotebooks}
+                </span>
+                <span className="text-xs text-slate-400">cadernos ativos</span>
+              </div>
+            </div>
           </div>
         </div>
 
         {/* ========================================================= */}
-        {/* ELEMENTO CENTRAL: Disciplinas do Ciclo                     */}
+        {/* ELEMENTO CENTRAL: Disciplinas da Fila Contínua            */}
         {/* ========================================================= */}
         <div className="rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl">
-          {/* Header do Elemento com o botão "+ Adicionar Matéria" */}
+          {/* Header do Elemento com o botão "+ Adicionar Matéria" ou Aviso de Limite Pedagógico */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
-            <h2 className="text-base font-bold text-slate-100">
-              Disciplinas do Ciclo
-            </h2>
+            <div>
+              <h2 className="text-base font-bold text-slate-100">
+                Disciplinas da Fila Contínua
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {currentSubjectsCount} de {unlockedCap} disciplinas ativas · Avanço sequencial
+              </p>
+            </div>
 
-            {/* Botão Adicionar Matéria */}
-            <button
-              onClick={() => {
-                if (availableSubjectsForCycle.length > 0) {
-                  setSelectedSubjectCodeToAdd(availableSubjectsForCycle[0].code);
-                }
-                setIsAddSubjectModalOpen(true);
-              }}
-              className="flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white shadow-md shadow-primary/30 transition hover:bg-primary-hover active:scale-95"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Adicionar Matéria</span>
-            </button>
+            {/* Ação de Adicionar Matéria (respeitando o limite pedagógico) */}
+            {canAddSubject ? (
+              <button
+                onClick={() => {
+                  if (availableSubjectsForCycle.length > 0) {
+                    setSelectedSubjectCodeToAdd(availableSubjectsForCycle[0].code);
+                  }
+                  setIsAddSubjectModalOpen(true);
+                }}
+                className="flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white shadow-md shadow-primary/30 transition hover:bg-primary-hover active:scale-95"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Adicionar Matéria ({currentSubjectsCount}/{unlockedCap})</span>
+              </button>
+            ) : (
+              <div
+                title="Novas vagas na fila contínua são liberadas conforme sua evolução pedagógica e taxa de acertos (70%+) no TEC Concursos"
+                className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-300"
+              >
+                <span className="font-mono font-bold text-emerald-400">{unlockedCap}/{unlockedCap} vagas</span>
+                <span className="text-slate-600">•</span>
+                <span className="text-[11px] text-slate-300">Limite Pedagógico Atingido</span>
+              </div>
+            )}
           </div>
 
-          {/* Lista de Disciplinas do Ciclo */}
+          {/* Lista de Disciplinas da Fila Contínua */}
           <div className="mt-5 space-y-4">
-            {currentCycle.subjects.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border/80 p-8 text-center text-xs text-slate-400">
-                <p>Nenhuma disciplina incluída neste ciclo ainda.</p>
-                <button
-                  onClick={() => {
-                    if (availableSubjectsForCycle.length > 0) {
-                      setSelectedSubjectCodeToAdd(availableSubjectsForCycle[0].code);
-                    }
-                    setIsAddSubjectModalOpen(true);
-                  }}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white hover:bg-primary-hover"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Incluir Matéria do Acervo</span>
-                </button>
+            {!currentCycle || currentCycle.subjects.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border/80 p-8 text-center text-xs text-slate-400 space-y-3">
+                <p>Nenhuma disciplina incluída na fila contínua ainda.</p>
+                {canAddSubject && (
+                  <button
+                    onClick={() => {
+                      if (availableSubjectsForCycle.length > 0) {
+                        setSelectedSubjectCodeToAdd(availableSubjectsForCycle[0].code);
+                      }
+                      setIsAddSubjectModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white hover:bg-primary-hover"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Incluir Matéria do Acervo</span>
+                  </button>
+                )}
               </div>
             ) : (
               currentCycle.subjects.map((subject, index) => {
@@ -238,7 +292,7 @@ export default function ConfigurarCiclosPage() {
                   (nb) => nb.subject_code === subject.code
                 );
 
-                // Cadernos selecionados para este ciclo (padrão: 5 primeiros cadernos sequenciais do Ciclo Contínuo)
+                // Cadernos selecionados para a esteira (padrão: 5 primeiros cadernos sequenciais do Ciclo Contínuo)
                 const selectedNotebookIds =
                   subject.selected_notebook_ids ?? subjectNotebooks.slice(0, 5).map((nb) => nb.id);
                 const activeNotebooksCount = subjectNotebooks.filter((nb) =>
@@ -252,11 +306,6 @@ export default function ConfigurarCiclosPage() {
                 const activeQuestionsCount = subjectNotebooks
                   .filter((nb) => selectedNotebookIds.includes(nb.id))
                   .reduce((sum, nb) => sum + (nb.questions_count || 0), 0);
-
-                const totalSubjectQuestions = subjectNotebooks.reduce(
-                  (sum, nb) => sum + (nb.questions_count || 0),
-                  0
-                );
 
                 const isExpanded = !!expandedSubjects[subject.code];
                 const query = (searchQueries[subject.code] || '').toLowerCase();
@@ -273,7 +322,7 @@ export default function ConfigurarCiclosPage() {
                 const totalMinutes = subject.total_minutes || (subject.blocks * blockMinutes);
                 const blocksCount = Math.max(1, Math.round(totalMinutes / blockMinutes));
 
-                // Opções de Tempo Total geradas estritamente a partir de múltiplos de blockMinutes (divisão inteira garantida)
+                // Opções de Tempo Total geradas estritamente a partir de múltiplos de blockMinutes
                 const validTotalOptions = Array.from({ length: 20 }, (_, i) => {
                   const count = i + 1;
                   const mins = count * blockMinutes;
@@ -316,7 +365,7 @@ export default function ConfigurarCiclosPage() {
                                   activeNotebooksCount > 0 ? 'text-emerald-400' : 'text-amber-400'
                                 }`}
                               >
-                                {activeNotebooksCount} de {subjectNotebooks.length} no Ciclo {activeCycleNumber}
+                                {activeNotebooksCount} de {subjectNotebooks.length} na Fila Contínua
                               </span>
                               <span>·</span>
                               <span className="text-primary-light font-medium">
@@ -326,13 +375,13 @@ export default function ConfigurarCiclosPage() {
                           </div>
                         </div>
 
-                        {/* Lado Direito: Ações (Reordenar, Excluir, Accordion) */}
+                        {/* Lado Direito: Ações (Reordenar, Editar, Excluir, Accordion) */}
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             onClick={() => reorderCycleSubjects(activeCycleNumber, index, index - 1)}
                             disabled={index === 0}
                             className="rounded-lg p-1.5 text-slate-400 hover:bg-background-elevated hover:text-white disabled:opacity-20 disabled:cursor-not-allowed transition"
-                            title="Subir matéria na rotação"
+                            title="Subir matéria na esteira"
                           >
                             <ArrowUp className="h-4 w-4" />
                           </button>
@@ -340,7 +389,7 @@ export default function ConfigurarCiclosPage() {
                             onClick={() => reorderCycleSubjects(activeCycleNumber, index, index + 1)}
                             disabled={index === currentCycle.subjects.length - 1}
                             className="rounded-lg p-1.5 text-slate-400 hover:bg-background-elevated hover:text-white disabled:opacity-20 disabled:cursor-not-allowed transition"
-                            title="Descer matéria na rotação"
+                            title="Descer matéria na esteira"
                           >
                             <ArrowDown className="h-4 w-4" />
                           </button>
@@ -356,7 +405,7 @@ export default function ConfigurarCiclosPage() {
                           <button
                             onClick={() => removeSubjectFromCycle(activeCycleNumber, subject.id)}
                             className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-950/40 hover:text-rose-400 transition"
-                            title="Remover matéria deste ciclo"
+                            title="Remover matéria da fila contínua"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -364,7 +413,7 @@ export default function ConfigurarCiclosPage() {
                           <button
                             onClick={() => toggleExpand(subject.code)}
                             className="rounded-lg border border-border bg-background-elevated/70 p-1.5 text-slate-400 hover:text-white transition"
-                            title={isExpanded ? 'Recolher cadernos' : 'Ver e selecionar cadernos do ciclo'}
+                            title={isExpanded ? 'Recolher cadernos' : 'Ver e selecionar cadernos da fila'}
                           >
                             {isExpanded ? (
                               <ChevronUp className="h-4 w-4" />
@@ -431,7 +480,7 @@ export default function ConfigurarCiclosPage() {
                       </div>
                     </div>
 
-                    {/* Cadernos Vinculados a Esta Matéria e Seleção no Ciclo */}
+                    {/* Cadernos Vinculados a Esta Matéria e Seleção na Fila */}
                     {isExpanded && (
                       <div className="mt-4 border-t border-border/50 pt-3.5 space-y-3">
                         {/* Barra de Ações Rápidas de Seleção de Cadernos */}
@@ -440,10 +489,10 @@ export default function ConfigurarCiclosPage() {
                             <ListChecks className="h-4 w-4 text-primary-light shrink-0" />
                             <div>
                               <p className="text-xs font-bold text-slate-100">
-                                Cadernos Integrantes do Ciclo {activeCycleNumber}
+                                Cadernos Integrantes da Fila Contínua
                               </p>
                               <p className="text-[11px] text-slate-400">
-                                Marque ou desmarque os cadernos que farão parte deste ciclo:
+                                Marque ou desmarque os cadernos que farão parte desta matéria na esteira:
                               </p>
                             </div>
                           </div>
@@ -454,7 +503,7 @@ export default function ConfigurarCiclosPage() {
                               onClick={() => selectAllCycleSubjectNotebooks(activeCycleNumber, subject.id, true)}
                               disabled={isAllSelected}
                               className="flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary-light hover:bg-primary/20 disabled:opacity-30 disabled:cursor-not-allowed transition"
-                              title="Marcar todos os cadernos para este ciclo"
+                              title="Marcar todos os cadernos para esta matéria"
                             >
                               <CheckSquare className="h-3.5 w-3.5" />
                               <span>Selecionar Todos</span>
@@ -465,7 +514,7 @@ export default function ConfigurarCiclosPage() {
                               onClick={() => selectAllCycleSubjectNotebooks(activeCycleNumber, subject.id, false)}
                               disabled={isNoneSelected}
                               className="flex items-center gap-1.5 rounded-lg border border-border bg-background-elevated/70 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"
-                              title="Desmarcar todos os cadernos deste ciclo"
+                              title="Desmarcar todos os cadernos"
                             >
                               <Square className="h-3.5 w-3.5" />
                               <span>Desmarcar Todos</span>
@@ -568,7 +617,7 @@ export default function ConfigurarCiclosPage() {
                                           : 'bg-slate-800 text-slate-400 border-slate-700'
                                       }`}
                                     >
-                                      {isIncluded ? 'Ativo no Ciclo' : 'Excluído do Ciclo'}
+                                      {isIncluded ? 'Ativo na Fila' : 'Excluído da Fila'}
                                     </span>
 
                                     <div className="flex items-center gap-1.5 bg-background-elevated/80 border border-border/80 rounded-lg px-2.5 py-1">
@@ -598,15 +647,20 @@ export default function ConfigurarCiclosPage() {
       </div>
 
       {/* ========================================================= */}
-      {/* MODAL: ADICIONAR MATÉRIA DO ACERVO AO CICLO               */}
+      {/* MODAL: ADICIONAR MATÉRIA À FILA CONTÍNUA                  */}
       {/* ========================================================= */}
       {isAddSubjectModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm animate-in fade-in duration-150">
           <div className="w-full max-w-md rounded-2xl border border-border bg-background-card p-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <h3 className="text-base font-bold text-white">
-                Adicionar Matéria ao Ciclo {activeCycleNumber}
-              </h3>
+              <div>
+                <h3 className="text-base font-bold text-white">
+                  Adicionar Matéria à Fila Contínua
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Vaga {currentSubjectsCount + 1} de {unlockedCap} liberada por rendimento pedagógico
+                </p>
+              </div>
               <button
                 onClick={() => setIsAddSubjectModalOpen(false)}
                 className="rounded-lg p-1 text-slate-400 hover:text-white"
@@ -618,7 +672,7 @@ export default function ConfigurarCiclosPage() {
             {availableSubjectsForCycle.length === 0 ? (
               <div className="py-6 text-center space-y-3">
                 <p className="text-xs text-slate-300">
-                  Todas as matérias do seu acervo já estão incluídas neste ciclo!
+                  Todas as matérias do seu acervo já estão incluídas na fila contínua!
                 </p>
                 <Link
                   href="/cadernos"
@@ -656,7 +710,7 @@ export default function ConfigurarCiclosPage() {
                 <div>
                   <div className="flex items-center justify-between text-xs mb-1">
                     <span className="font-semibold text-slate-400 uppercase">
-                      Carga Horária no Ciclo:
+                      Carga Horária Inicial:
                     </span>
                     <span className="font-bold text-primary-light">
                       {formatDuration(selectedInitialBlocks)} ({selectedInitialBlocks} blocos de 15m)
@@ -704,7 +758,7 @@ export default function ConfigurarCiclosPage() {
                     type="submit"
                     className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white shadow hover:bg-primary-hover active:scale-95"
                   >
-                    Incluir Matéria no Ciclo
+                    Incluir na Fila Contínua
                   </button>
                 </div>
               </form>

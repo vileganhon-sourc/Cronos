@@ -114,7 +114,19 @@ export function Navbar({
               Controle de Aprendizado
             </Link>
 
-            {/* 3. Matérias e Cadernos */}
+            {/* 3. Configurar Ciclo */}
+            <Link
+              href="/configurar-ciclos"
+              className={`whitespace-nowrap shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                pathname === '/configurar-ciclos'
+                  ? 'bg-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.35)]'
+                  : 'text-slate-400 hover:text-white hover:bg-background-elevated'
+              }`}
+            >
+              Configurar Ciclo
+            </Link>
+
+            {/* 4. Matérias e Cadernos */}
             <Link
               href="/cadernos"
               className={`whitespace-nowrap shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
@@ -124,18 +136,6 @@ export function Navbar({
               }`}
             >
               Matérias e Cadernos
-            </Link>
-
-            {/* 4. Configurar Ciclos */}
-            <Link
-              href="/configurar-ciclos"
-              className={`whitespace-nowrap shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                pathname === '/configurar-ciclos'
-                  ? 'bg-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.35)]'
-                  : 'text-slate-400 hover:text-white hover:bg-background-elevated'
-              }`}
-            >
-              Configurar Ciclos
             </Link>
 
             {/* 5. Desempenho */}
@@ -239,14 +239,14 @@ export function Navbar({
                       </Link>
                     )}
 
-                    {/* Configuração Avançada de Ciclos */}
+                    {/* Configuração do Ciclo Contínuo */}
                     <Link
                       href="/configurar-ciclos"
                       onClick={() => setIsMenuOpen(false)}
                       className="w-full mb-1 flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-300 hover:bg-background-elevated hover:text-white transition text-left"
                     >
                       <Sliders className="h-4 w-4 text-primary-light" />
-                      <span>Configurar Ciclos</span>
+                      <span>Configurar Ciclo</span>
                     </Link>
 
                     {/* Reset de Sessões de Estudo */}
@@ -273,7 +273,7 @@ export function Navbar({
 
                     <div className="mt-2 pt-2 border-t border-border/50 text-center space-y-0.5">
                       <p className="text-[10px] font-mono text-slate-400">
-                        © 2026 Cronos <span className="text-primary-light">v1.2.15</span>
+                        © 2026 Cronos <span className="text-primary-light">v1.2.16</span>
                       </p>
                       <p className="text-[9px] text-slate-500">
                         Desenvolvido por <span className="text-slate-300">Daniel Espíndola</span>

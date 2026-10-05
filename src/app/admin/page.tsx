@@ -68,7 +68,7 @@ export default function AdminPage() {
 
       if (error) throw error;
       setUsers((allUsers as UserProfile[]) || []);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Erro ao carregar usuários:', err);
       setFeedbackMessage({ type: 'error', text: 'Não foi possível carregar a lista de usuários.' });
     } finally {
@@ -128,8 +128,9 @@ export default function AdminPage() {
           ? `Acesso de ${user.full_name || user.email} foi AUTORIZADO com sucesso!`
           : `Acesso de ${user.full_name || user.email} foi REVOGADO.`,
       });
-    } catch (err: any) {
-      setFeedbackMessage({ type: 'error', text: err.message || 'Falha ao atualizar status do usuário.' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Falha ao atualizar status do usuário.';
+      setFeedbackMessage({ type: 'error', text: msg });
     } finally {
       setActionLoadingId(null);
     }
@@ -172,8 +173,9 @@ export default function AdminPage() {
         type: 'success',
         text: `Perfil de ${user.full_name || user.email} atualizado para ${newRole === 'admin' ? 'ADMINISTRADOR' : 'CONCURSEIRO'}.`,
       });
-    } catch (err: any) {
-      setFeedbackMessage({ type: 'error', text: err.message || 'Falha ao alterar papel do usuário.' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Falha ao alterar papel do usuário.';
+      setFeedbackMessage({ type: 'error', text: msg });
     } finally {
       setActionLoadingId(null);
     }
@@ -198,8 +200,9 @@ export default function AdminPage() {
 
       setUsers((prev) => prev.filter((u) => u.id !== user.id));
       setFeedbackMessage({ type: 'success', text: `Usuário ${user.full_name || user.email} removido do sistema.` });
-    } catch (err: any) {
-      setFeedbackMessage({ type: 'error', text: err.message || 'Falha ao excluir usuário.' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Falha ao excluir usuário.';
+      setFeedbackMessage({ type: 'error', text: msg });
     } finally {
       setActionLoadingId(null);
     }
