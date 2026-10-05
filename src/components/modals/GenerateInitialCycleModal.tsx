@@ -90,7 +90,7 @@ export const GenerateInitialCycleModal: React.FC<GenerateInitialCycleModalProps>
               <span>Atenção: Reinício de Ciclo em Andamento</span>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Abençoado, seu ciclo atual já possui matérias ativas. Confirmar esta ação reiniciará a fila do Ciclo 1 para as 3 disciplinas selecionadas e zerará os contadores deste ciclo. Seus históricos de questões e percentuais no TEC Concursos permanecerão salvos no banco de dados.
+              Abençoado, seu ciclo atual já possui matérias ativas. Confirmar esta ação reiniciará a fila do seu <strong className="text-white font-semibold">Ciclo Contínuo</strong> para as 3 disciplinas selecionadas e zerará os blocos da volta atual. Suas horas estudadas hoje e seus históricos de questões no TEC Concursos permanecerão salvos intactos no banco de dados.
             </p>
           </div>
         )}
@@ -102,8 +102,8 @@ export const GenerateInitialCycleModal: React.FC<GenerateInitialCycleModalProps>
             <span>Regra do Método do Ciclo Contínuo</span>
           </div>
           <p className="text-xs text-slate-200 leading-relaxed">
-            Abençoado, para iniciar sua preparação de alto rendimento sem sobrecarga, você estuda 
-            <strong className="text-white font-semibold"> 3 disciplinas prioritárias</strong> no Ciclo 1. 
+            Abençoado, como <strong className="text-white font-semibold">Bereiano</strong>, para iniciar sua preparação de alto rendimento sem sobrecarga, você estuda 
+            <strong className="text-white font-semibold"> 3 disciplinas prioritárias no Ciclo Contínuo</strong>. 
             Para cada matéria selecionada, o sistema carregará automaticamente uma bateria inicial de 
             <strong className="text-white font-semibold"> 5 cadernos em ordem sequencial</strong> do TEC Concursos.
           </p>
@@ -213,7 +213,7 @@ export const GenerateInitialCycleModal: React.FC<GenerateInitialCycleModalProps>
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-border/60 pt-4">
           <p className="text-[11px] text-slate-400 text-center sm:text-left">
             {selectedCodes.length === 3
-              ? (isResetMode ? '✓ 3 matérias selecionadas para reiniciar o Ciclo 1.' : '✓ 3 matérias prontas para gerar o Ciclo Contínuo!')
+              ? (isResetMode ? '✓ 3 matérias selecionadas para reiniciar o Ciclo Contínuo.' : '✓ 3 matérias prontas para gerar o Ciclo Contínuo!')
               : (isResetMode ? 'Selecione exatamente 3 matérias para reiniciar o ciclo.' : 'Selecione exatamente 3 matérias para habilitar a geração.')}
           </p>
 
@@ -239,7 +239,7 @@ export const GenerateInitialCycleModal: React.FC<GenerateInitialCycleModalProps>
               {isResetMode ? (
                 <>
                   <RotateCcw className="h-4 w-4" />
-                  <span>Confirmar e Reiniciar Ciclo 1</span>
+                  <span>Confirmar e Reiniciar Ciclo Contínuo</span>
                 </>
               ) : (
                 <>

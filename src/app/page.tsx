@@ -74,20 +74,16 @@ export default function Home() {
     if (activeCycleSubjects.length > 0) {
       const exists = activeCycleSubjects.some((s) => s.id === currentPointerId);
       if (!exists) {
-        // Encontra a primeira matéria com blocos pendentes hoje
+        // Encontra a primeira matéria com blocos pendentes na volta atual do ciclo
         const firstPending =
-          activeCycleSubjects.find((s) => {
-            const sCode = s.code || resolveSubjectCode(s.name, s.display_order);
-            const stats = getSubjectStudyStats ? getSubjectStudyStats(s.id, sCode) : { todayMinutes: 0 };
-            return stats.todayMinutes < s.allocated_minutes;
-          }) ||
+          activeCycleSubjects.find((s) => (s.studied_minutes || 0) < s.allocated_minutes) ||
           activeCycleSubjects[0];
         setCurrentPointerId(firstPending.id);
       }
     } else {
       setCurrentPointerId(null);
     }
-  }, [activeCycleSubjects, currentPointerId, getSubjectStudyStats]);
+  }, [activeCycleSubjects, currentPointerId]);
 
   // Matéria selecionada atualmente no cronômetro
   const currentSubject =
@@ -136,9 +132,8 @@ export default function Home() {
     const code = match ? match[1].toUpperCase() : `CA${String(nb.display_order).padStart(2, '0')}`;
 
     const blockMins = currentSubject.block_minutes || 15;
-    const sCode = currentSubject.code || resolveSubjectCode(currentSubject.name, currentSubject.display_order);
-    const subStats = getSubjectStudyStats ? getSubjectStudyStats(currentSubject.id, sCode) : { todayMinutes: 0 };
-    const completedBlocks = Math.floor((subStats.todayMinutes || 0) / blockMins);
+    const roundMinutes = currentSubject.studied_minutes || 0;
+    const completedBlocks = Math.floor(roundMinutes / blockMins);
     const currentBlockIndex = completedBlocks;
     const existing = currentSubject.assigned_notebooks?.[currentBlockIndex];
 
@@ -146,15 +141,10 @@ export default function Home() {
       assignNotebookToBlock(activeStudyCycleNumber, currentSubject.id, currentBlockIndex, code);
     }
   }, [
-    currentSubject?.id,
-    currentSubject?.block_minutes,
-    currentSubject?.blocks,
-    currentSubject?.allocated_minutes,
-    currentSubject?.assigned_notebooks,
+    currentSubject,
     currentNotebook,
     activeStudyCycleNumber,
     assignNotebookToBlock,
-    getSubjectStudyStats,
   ]);
 
   // Supabase client
@@ -165,21 +155,19 @@ export default function Home() {
     const currentIndex = currentSubjectList.findIndex((s) => s.id === currentId);
     if (currentIndex === -1) return;
 
-    // Procura a próxima matéria com blocos pendentes hoje na ordem
+    // Procura a próxima matéria com blocos pendentes na volta atual
     for (let i = 1; i <= currentSubjectList.length; i++) {
       const nextIdx = (currentIndex + i) % currentSubjectList.length;
       const candidate = currentSubjectList[nextIdx];
-      const sCode = candidate.code || resolveSubjectCode(candidate.name, candidate.display_order);
-      const stats = getSubjectStudyStats ? getSubjectStudyStats(candidate.id, sCode) : { todayMinutes: 0 };
-      if (stats.todayMinutes < candidate.allocated_minutes) {
+      if ((candidate.studied_minutes || 0) < candidate.allocated_minutes) {
         setCurrentPointerId(candidate.id);
         return;
       }
     }
 
-    // Se todas foram concluídas hoje, mantém no último ou zera
+    // Se todas foram concluídas na volta, mantém no último ou zera
     setCurrentPointerId(currentSubjectList[currentIndex]?.id || null);
-  }, [getSubjectStudyStats]);
+  }, []);
 
   // Manipulador de Conclusão de Bloco (HU-05 & HU-07)
   const handleCompleteBlock = (
@@ -190,14 +178,10 @@ export default function Home() {
     if (!currentSubject || !activeCycle) return;
 
     const minutesStudied = Math.round(durationSeconds / 60);
-    const sCode = currentSubject.code || resolveSubjectCode(currentSubject.name, currentSubject.display_order);
-    const subStats = getSubjectStudyStats
-      ? getSubjectStudyStats(currentSubject.id, sCode)
-      : { todayMinutes: 0, weekMinutes: 0, monthMinutes: 0, totalMinutes: 0 };
-    const currentTodayStudied = subStats.todayMinutes || 0;
-    const newTodayStudied = currentTodayStudied + minutesStudied;
-    const isSubjectCompleted = newTodayStudied >= currentSubject.allocated_minutes;
-    const isExtra = currentTodayStudied >= currentSubject.allocated_minutes;
+    const currentRoundStudied = currentSubject.studied_minutes || 0;
+    const newRoundStudied = currentRoundStudied + minutesStudied;
+    const isSubjectCompleted = newRoundStudied >= currentSubject.allocated_minutes;
+    const isExtra = currentRoundStudied >= currentSubject.allocated_minutes;
 
     const targetCode = currentNotebookCode || (currentNotebook ? `CA${String(currentNotebook.display_order).padStart(2, '0')}` : undefined);
     const targetTitle = currentNotebook
@@ -209,7 +193,7 @@ export default function Home() {
       notebookCode: targetCode,
       notebookTitle: targetTitle,
       durationMinutes: minutesStudied,
-      totalStudiedMinutes: newTodayStudied,
+      totalStudiedMinutes: newRoundStudied,
       allocatedMinutes: currentSubject.allocated_minutes,
       isExtraBlock: isExtra,
     });
@@ -217,12 +201,10 @@ export default function Home() {
     // Atualiza estado no StudyContext e persiste com segurança no Supabase
     recordStudyTime(activeStudyCycleNumber, currentSubject.id, minutesStudied, targetCode);
 
-    // Verifica se todas as matérias do ciclo atual atingiram 100% da meta diária hoje
+    // Verifica se todas as matérias do ciclo atual atingiram a meta na volta atual
     const isCycleFullyCompleted = activeCycleSubjects.every((sub) => {
-      const code = sub.code || resolveSubjectCode(sub.name, sub.display_order);
-      const stats = getSubjectStudyStats ? getSubjectStudyStats(sub.id, code) : { todayMinutes: 0 };
-      const studiedToday = sub.id === currentSubject.id ? newTodayStudied : stats.todayMinutes;
-      return studiedToday >= sub.allocated_minutes;
+      const studiedRound = sub.id === currentSubject.id ? newRoundStudied : (sub.studied_minutes || 0);
+      return studiedRound >= sub.allocated_minutes;
     });
 
     if (isCycleFullyCompleted && activeCycleSubjects.length > 0) {

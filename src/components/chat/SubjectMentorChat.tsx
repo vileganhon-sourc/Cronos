@@ -41,36 +41,36 @@ export const PHASE_CONFIG: Record<
   }
 > = {
   bereano: {
-    label: '1ª Passagem',
+    label: 'Bereiano',
     icon: '📜',
     color: 'text-amber-400',
     bg: 'bg-amber-500/10',
     border: 'border-amber-500/30',
-    desc: 'Teoria, Leitura de Comentários & Desbravamento no TEC',
+    desc: 'Você é Bereiano: desbravamento com leitura atenta dos comentários no TEC Concursos.',
   },
   discipulo: {
-    label: '2ª Passagem',
+    label: 'Discípulo',
     icon: '🛡️',
     color: 'text-blue-400',
     bg: 'bg-blue-500/10',
     border: 'border-blue-500/30',
-    desc: 'Refinamento Sequencial & Redução de Erros',
+    desc: 'Você é Discípulo: refinamento sequencial sistemático e redução drástica de erros.',
   },
   obreiro_aprovado: {
-    label: 'Agrupamento TEC',
+    label: 'Obreiro Aprovado',
     icon: '⚔️',
     color: 'text-purple-400',
     bg: 'bg-purple-500/10',
     border: 'border-purple-500/30',
-    desc: 'Agrupamento Sucessivo no TEC Concursos',
+    desc: 'Você é Obreiro Aprovado: cadernos dominados em Stand By e agrupados em CAAN.',
   },
   apologista: {
-    label: 'Maestria',
+    label: 'Apologista',
     icon: '👑',
     color: 'text-emerald-400',
     bg: 'bg-emerald-500/10',
     border: 'border-emerald-500/30',
-    desc: 'Consolidação e Caderno Mestre da Matéria',
+    desc: 'Você é Apologista: maestria e síntese no Caderno Mestre Consolidado.',
   },
 };
 

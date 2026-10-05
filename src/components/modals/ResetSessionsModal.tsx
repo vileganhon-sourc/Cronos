@@ -55,7 +55,7 @@ export function ResetSessionsModal({
             <ul className="list-disc list-inside space-y-1 text-slate-300 pl-1">
               <li>Tempo estudado e blocos preenchidos em todas as disciplinas</li>
               <li>Cadernos atribuídos aos blocos de estudo</li>
-              <li>O cronômetro voltará para o início do Ciclo 1</li>
+              <li>O cronômetro voltará para o início do Ciclo Contínuo</li>
             </ul>
           </div>
 

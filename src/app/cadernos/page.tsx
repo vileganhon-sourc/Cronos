@@ -198,8 +198,8 @@ export default function CadernosPage() {
                 }`}
                 title={
                   hasActiveCycle
-                    ? 'Reinicia o Ciclo 1 selecionando 3 matérias e os 5 cadernos sequenciais de cada'
-                    : 'Gera o Ciclo 1 com 3 matérias à sua escolha e os 5 cadernos sequenciais de cada'
+                    ? 'Reinicia o Ciclo Contínuo selecionando 3 matérias e os 5 cadernos sequenciais de cada'
+                    : 'Gera o Ciclo Contínuo com 3 matérias à sua escolha e os 5 cadernos sequenciais de cada'
                 }
               >
                 {hasActiveCycle ? (

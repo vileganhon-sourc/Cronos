@@ -167,7 +167,7 @@ export const INITIAL_CYCLES_STATE: StudyCycleConfig[] = [
   {
     id: 'cycle-1',
     cycle_number: 1,
-    name: 'Ciclo 1: Ciclo Contínuo',
+    name: 'Ciclo Contínuo',
     description: 'Resolução sequencial de cadernos no Método do Ciclo Contínuo com 3 disciplinas iniciais prioritárias.',
     is_unlocked: true,
     is_completed: false,
@@ -536,7 +536,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             .insert({
               user_id: uid,
               cycle_number: 1,
-              name: 'Ciclo 1: Base Essencial de Cadernos',
+              name: 'Ciclo Contínuo: Base Essencial de Cadernos',
               description: 'Resolução massiva de cadernos estruturantes (Língua Portuguesa, Direito Administrativo, Constitucional, Penal e Raciocínio Lógico).',
               is_unlocked: true,
               is_completed: false,
@@ -2643,7 +2643,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const newCycle1: StudyCycleConfig = {
         id: `cycle-${Date.now()}-1`,
         cycle_number: 1,
-        name: 'Ciclo 1: Ciclo Contínuo Inicial',
+        name: 'Ciclo Contínuo',
         description: 'Ciclo de largada com 3 disciplinas prioritárias e 5 cadernos sequenciais cada.',
         is_unlocked: true,
         is_completed: false,
@@ -2680,7 +2680,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
               .insert({
                 user_id: userId,
                 cycle_number: 1,
-                name: 'Ciclo 1: Ciclo Contínuo Inicial',
+                name: 'Ciclo Contínuo',
                 description: 'Ciclo de largada com 3 disciplinas prioritárias e 5 cadernos sequenciais cada.',
                 is_unlocked: true,
                 is_completed: false,
@@ -2712,7 +2712,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             await supabase.from('cycle_subjects').insert(subjectsToInsert);
           }
         } catch (err) {
-          console.error('Erro ao sincronizar Ciclo 1 gerado no Supabase:', err);
+          console.error('Erro ao sincronizar Ciclo Contínuo gerado no Supabase:', err);
         }
       }
 
@@ -2724,7 +2724,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         subject_code: firstSub ? firstSub.code : 'TODAS',
         sender: 'mentor',
         sender_name: 'Mentor Cronos',
-        message: `Abençoado, seu Ciclo 1 foi gerado com sucesso no Método do Ciclo Contínuo! Foram selecionadas 3 disciplinas (${selectedSubjects.map((s) => s.code).join(', ')}) com os 5 primeiros cadernos sequenciais de cada uma. Sua primeira matéria da fila é ${firstSub?.name || 'sua disciplina inicial'}. Inicie seu bloco no cronômetro e resolva o Caderno 01 no TEC Concursos!`,
+        message: `Abençoado, seu Ciclo Contínuo foi gerado com sucesso no Método! Foram selecionadas 3 disciplinas (${selectedSubjects.map((s) => s.code).join(', ')}) com os 5 primeiros cadernos sequenciais de cada uma. Você é Bereiano nestas matérias. Sua primeira matéria da fila é ${firstSub?.name || 'sua disciplina inicial'}. Inicie seu bloco no cronômetro e resolva o Caderno 01 no TEC Concursos!`,
         type: 'chat_geral',
         created_at: new Date().toISOString(),
       };
