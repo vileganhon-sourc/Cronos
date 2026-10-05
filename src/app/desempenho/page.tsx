@@ -8,13 +8,14 @@ import {
   Clock,
   CheckCircle2,
   Calendar,
-  HelpCircle,
-  CheckSquare,
+  Layers,
+  BookOpen,
   Sparkles,
-  ArrowUpRight,
   BarChart3,
   ChevronDown,
+  TrendingUp,
 } from 'lucide-react';
+import { PHASE_CONFIG } from '@/components/chat/SubjectMentorChat';
 
 // =========================================================================
 // MATRIZ DE PONTOS 5x7 PARA O PAINEL DE LED ELETRÔNICO
@@ -98,10 +99,11 @@ export default function DesempenhoPage() {
     catalogSubjects,
     catalogNotebooks,
     cycles,
-    questionRecords,
+    learningRecords,
+    studySessions,
     soundEnabled,
     toggleSound,
-    getSubjectRetention,
+    getSubjectPhase,
   } = useStudyContext();
 
   // Estados locais
@@ -113,59 +115,84 @@ export default function DesempenhoPage() {
   // 1. CÁLCULO DAS MÉTRICAS CONSOLIDADAS (100% REAIS E DINÂMICAS)
   // =========================================================================
   const metrics = useMemo(() => {
-    // Horas e Minutos estudados (acumulado de todos os ciclos)
+    // Horas e Minutos estudados (acumulado do cronômetro ou ciclos)
     let totalMinutesStudied = 0;
-    cycles.forEach((c) => {
-      c.subjects.forEach((s) => {
-        totalMinutesStudied += s.studied_minutes || 0;
+    if (studySessions && studySessions.length > 0) {
+      const sessionSeconds = studySessions.reduce((sum, s) => sum + (s.duration_seconds || 0), 0);
+      totalMinutesStudied = Math.floor(sessionSeconds / 60);
+    } else {
+      cycles.forEach((c) => {
+        c.subjects.forEach((s) => {
+          totalMinutesStudied += s.studied_minutes || 0;
+        });
       });
-    });
+    }
 
     const displayHours = Math.floor(totalMinutesStudied / 60);
     const displayMinutes = totalMinutesStudied % 60;
 
-    // Questões Resolvidas e Acertos (soma direta e fiel dos questionRecords reais)
-    const totalSolved = questionRecords.reduce((sum, r) => sum + (r.solved || 0), 0);
-    const totalCorrect = questionRecords.reduce((sum, r) => sum + (r.correct || 0), 0);
-    const accuracyRate = totalSolved > 0 ? Math.round((totalCorrect / totalSolved) * 100) : 0;
-
-    // Total de questões do acervo do edital (18.851 cadastradas no total)
-    const totalCatalogQuestions = catalogNotebooks.reduce(
-      (sum, nb) => sum + (nb.questions_count || 0),
-      0
-    ) || 18851;
-
+    // Total de cadernos no catálogo do edital
     const totalNotebooksCount = catalogNotebooks.length || 201;
 
-    // Cadernos zerados
-    const completedNotebooks = catalogNotebooks.filter((nb) => {
-      if (nb.is_completed) return true;
-      const nbSolved = questionRecords
-        .filter((r) => r.notebook_id === nb.id)
-        .reduce((sum, r) => sum + r.solved, 0) || (nb.questions_solved || 0);
-      return nb.questions_count > 0 && nbSolved >= nb.questions_count;
-    }).length;
+    // Cadernos estudados (com registros de desempenho do TEC Concursos)
+    const studiedNotebookIds = new Set(learningRecords.map((r) => r.notebook_id));
+    const studiedNotebooksCount = studiedNotebookIds.size;
 
-    // Percentual real do edital
+    // Último aproveitamento cumulativo de cada caderno estudado
+    const latestAccuracyByNotebook = new Map<string, number>();
+    const sortedRecords = [...learningRecords].sort(
+      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    );
+    sortedRecords.forEach((r) => {
+      latestAccuracyByNotebook.set(r.notebook_id, r.accuracy_percentage);
+    });
+
+    // Cadernos com retenção de excelência (>= 80% ou concluídos)
+    let completedNotebooks = 0;
+    catalogNotebooks.forEach((nb) => {
+      if (nb.is_completed) {
+        completedNotebooks++;
+      } else {
+        const latestAcc = latestAccuracyByNotebook.get(nb.id);
+        if (latestAcc !== undefined && latestAcc >= 80) {
+          completedNotebooks++;
+        }
+      }
+    });
+
+    // Percentual de cobertura do edital em cadernos
     const editalPercent =
       totalNotebooksCount > 0
-        ? Math.round((completedNotebooks / totalNotebooksCount) * 100)
+        ? Math.round((studiedNotebooksCount / totalNotebooksCount) * 100)
         : 0;
 
-    // Percentual de questões resolvidas formatado (ex: 1.06% ou 0.00%) para o painel de LED
-    const questionsPercentValue =
-      totalCatalogQuestions > 0
-        ? (totalSolved / totalCatalogQuestions) * 100
+    // Retenção média global no TEC Concursos (%)
+    const latestAccList = Array.from(latestAccuracyByNotebook.values());
+    const globalTecRetention =
+      latestAccList.length > 0
+        ? Math.round(latestAccList.reduce((sum, v) => sum + v, 0) / latestAccList.length)
         : 0;
 
-    const questionsPercentStr = `${questionsPercentValue.toFixed(2)}%`;
+    const globalTecDecimal =
+      latestAccList.length > 0
+        ? (latestAccList.reduce((sum, v) => sum + v, 0) / latestAccList.length).toFixed(1)
+        : '0.0';
 
-    // Regularidade nos últimos 14 dias (dias distintos com registros)
+    const tecLedStr = `${globalTecDecimal}%`;
+
+    // Regularidade nos últimos 14 dias (dias distintos com estudo no cronômetro ou lançamento no TEC)
     const now = Date.now();
     const fourteenDaysAgo = now - 14 * 86400000;
     const activeDaysSet = new Set<string>();
 
-    questionRecords.forEach((r) => {
+    studySessions.forEach((s) => {
+      const d = new Date(s.completed_at);
+      if (!isNaN(d.getTime()) && d.getTime() >= fourteenDaysAgo) {
+        activeDaysSet.add(d.toISOString().slice(0, 10));
+      }
+    });
+
+    learningRecords.forEach((r) => {
       const d = new Date(r.created_at);
       if (!isNaN(d.getTime()) && d.getTime() >= fourteenDaysAgo) {
         activeDaysSet.add(d.toISOString().slice(0, 10));
@@ -178,19 +205,17 @@ export default function DesempenhoPage() {
       totalMinutesStudied,
       displayHours,
       displayMinutes,
-      displaySolved: totalSolved,
-      displayCorrect: totalCorrect,
-      totalSolved,
-      totalCorrect,
-      accuracyRate,
-      totalCatalogQuestions,
       totalNotebooksCount,
+      studiedNotebooksCount,
       completedNotebooksCount: completedNotebooks,
       editalPercent,
-      questionsPercentStr,
+      globalTecRetention,
+      globalTecDecimal,
+      tecLedStr,
       regularityDays,
+      totalRecordsCount: learningRecords.length,
     };
-  }, [cycles, catalogNotebooks, questionRecords]);
+  }, [cycles, catalogNotebooks, learningRecords, studySessions]);
 
   // =========================================================================
   // 2. DESEMPENHO POR MATÉRIA (TODAS AS MATÉRIAS CADASTRADAS)
@@ -198,24 +223,47 @@ export default function DesempenhoPage() {
   const subjectPerformance = useMemo(() => {
     return catalogSubjects.map((sub) => {
       const sCode = sub.code.toUpperCase();
-      const qrMatches = questionRecords.filter(
+      const subRecords = learningRecords.filter(
         (r) => r.subject_code?.toUpperCase() === sCode
       );
-      const solved = qrMatches.reduce((sum, r) => sum + (r.solved || 0), 0);
-      const correct = qrMatches.reduce((sum, r) => sum + (r.correct || 0), 0);
-      const percentage = solved > 0 ? Math.round((correct / solved) * 100) : 0;
+
+      const subjectNbs = catalogNotebooks.filter(
+        (nb) => nb.subject_code?.toUpperCase() === sCode
+      );
+      const totalSubjectNbs = subjectNbs.length;
+
+      const studiedSubjectNbIds = new Set(subRecords.map((r) => r.notebook_id));
+      const studiedSubjectNbsCount = studiedSubjectNbIds.size;
+
+      const latestMap = new Map<string, number>();
+      const sorted = [...subRecords].sort(
+        (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
+      sorted.forEach((r) => latestMap.set(r.notebook_id, r.accuracy_percentage));
+
+      const accList = Array.from(latestMap.values());
+      const percentage =
+        accList.length > 0
+          ? Math.round(accList.reduce((sum, v) => sum + v, 0) / accList.length)
+          : 0;
+
+      const subPhase = getSubjectPhase(sub.code);
+      const phaseCfg = PHASE_CONFIG[subPhase] || PHASE_CONFIG.bereano;
 
       return {
         name: sub.name,
         code: sub.code,
         group: sub.group,
         color: sub.color,
-        solved,
-        correct,
+        studiedNbsCount: studiedSubjectNbsCount,
+        totalSubjectNbs,
         percentage,
+        recordsCount: subRecords.length,
+        phase: subPhase,
+        phaseCfg,
       };
     });
-  }, [catalogSubjects, questionRecords]);
+  }, [catalogSubjects, catalogNotebooks, learningRecords, getSubjectPhase]);
 
   // =========================================================================
   // 3. INSIGHTS INTELIGENTES GERADOS DINAMICAMENTE
@@ -223,46 +271,57 @@ export default function DesempenhoPage() {
   const insights = useMemo(() => {
     const list: string[] = [];
 
-    if (metrics.totalSolved === 0) {
-      list.push('Nenhuma questão registrada no histórico até o momento.');
-      list.push('Cadastre suas baterias em Registrar questões para acompanhar suas métricas de retenção e gráficos de evolução.');
-      list.push('Utilize o Cronômetro em Estudo Diário para contabilizar suas horas líquidas de estudo.');
+    if (metrics.totalRecordsCount === 0 && metrics.totalMinutesStudied === 0) {
+      list.push('Nenhum estudo ou desempenho registrado no sistema até o momento.');
+      list.push('Utilize o Cronômetro no Estudo Diário para computar suas horas líquidas no Ciclo Contínuo.');
+      list.push('Lance seu rendimento (%) do TEC Concursos no Controle de Aprendizado para acompanhar sua taxa de retenção por matéria.');
       return list;
     }
 
-    // Insight 1: Taxa de acertos
-    list.push(`Sua taxa de acertos consolidada é de ${metrics.accuracyRate}% (${metrics.totalCorrect} acertos em ${metrics.totalSolved} questões).`);
-
-    // Insight 2: Matéria com maior volume
-    const withActivity = [...subjectPerformance].filter((s) => s.solved > 0);
-    if (withActivity.length > 0) {
-      const topVolume = [...withActivity].sort((a, b) => b.solved - a.solved)[0];
-      list.push(`${topVolume.name} concentra o maior volume de questões resolvidas (${topVolume.solved} questões).`);
-    }
-
-    // Insight 3: Ponto de Atenção / Menor aproveitamento
-    if (withActivity.length > 1) {
-      const lowestRate = [...withActivity].sort((a, b) => a.percentage - b.percentage)[0];
-      if (lowestRate.percentage < 75) {
-        list.push(`${lowestRate.name} apresenta o menor aproveitamento (${lowestRate.percentage}%) — priorize esta matéria nas revisões.`);
+    if (metrics.studiedNotebooksCount > 0) {
+      if (metrics.globalTecRetention >= 80) {
+        list.push(`Parabéns! Sua taxa de retenção média no TEC Concursos é de ${metrics.globalTecRetention}% em ${metrics.studiedNotebooksCount} cadernos — acima da meta de excelência de 80%.`);
+      } else {
+        list.push(`Sua taxa de retenção média no TEC Concursos está em ${metrics.globalTecRetention}% (${metrics.studiedNotebooksCount} cadernos trabalhados). Mantenha o foco em bater 80%+ com a resolução de erros.`);
       }
     }
 
-    // Insight 4: Regularidade
-    list.push(`Você registrou atividades em ${metrics.regularityDays} dos últimos 14 dias.`);
+    list.push(`Você já trabalhou ${metrics.studiedNotebooksCount} de ${metrics.totalNotebooksCount} cadernos do edital (${metrics.editalPercent}% de cobertura do acervo).`);
+
+    const withActivity = [...subjectPerformance].filter((s) => s.studiedNbsCount > 0);
+    if (withActivity.length > 0) {
+      const bestSub = [...withActivity].sort((a, b) => b.percentage - a.percentage)[0];
+      list.push(`${bestSub.name} lidera seu aproveitamento com ${bestSub.percentage}% de retenção no TEC (${bestSub.studiedNbsCount} cadernos estudados).`);
+    }
+
+    if (withActivity.length > 1) {
+      const lowestSub = [...withActivity].sort((a, b) => a.percentage - b.percentage)[0];
+      if (lowestSub.percentage < 75) {
+        list.push(`${lowestSub.name} apresenta retenção de ${lowestSub.percentage}% — priorize a criação do caderno de erros no TEC Concursos (CAAN) nas próximas voltas.`);
+      }
+    }
+
+    if (metrics.regularityDays > 0) {
+      list.push(`Você manteve constância de estudos em ${metrics.regularityDays} dos últimos 14 dias, acumulando ${metrics.displayHours}h ${String(metrics.displayMinutes).padStart(2, '0')}m líquidas.`);
+    }
 
     return list;
   }, [metrics, subjectPerformance]);
 
   // =========================================================================
-  // 4. DADOS DA SÉRIE TEMPORAL PARA O GRÁFICO (100% DINÂMICO E REAL)
+  // 4. DADOS DA SÉRIE TEMPORAL PARA O GRÁFICO (DUPLO EIXO REAL)
   // =========================================================================
   const chartData = useMemo(() => {
-    // Filtra registros pela matéria selecionada se não for 'geral'
     const targetRecords = selectedSubjectFilter === 'geral'
-      ? questionRecords
-      : questionRecords.filter(
+      ? learningRecords
+      : learningRecords.filter(
           (r) => r.subject_code?.toUpperCase() === selectedSubjectFilter.toUpperCase()
+        );
+
+    const targetSessions = selectedSubjectFilter === 'geral'
+      ? studySessions
+      : studySessions.filter(
+          (s) => s.subject_code?.toUpperCase() === selectedSubjectFilter.toUpperCase()
         );
 
     const now = new Date();
@@ -282,15 +341,27 @@ export default function DesempenhoPage() {
       const windowEnd = new Date(pointDate);
       windowEnd.setHours(23, 59, 59, 999);
 
-      const inWindow = targetRecords.filter((r) => {
+      const inWindowSessions = targetSessions.filter((s) => {
+        const d = new Date(s.completed_at);
+        return !isNaN(d.getTime()) && d >= windowStart && d <= windowEnd;
+      });
+      const windowSeconds = inWindowSessions.reduce((sum, s) => sum + (s.duration_seconds || 0), 0);
+      const hours = Math.round((windowSeconds / 3600) * 10) / 10;
+
+      const inWindowRecords = targetRecords.filter((r) => {
         const d = new Date(r.created_at);
         return !isNaN(d.getTime()) && d >= windowStart && d <= windowEnd;
       });
 
-      const solved = inWindow.reduce((sum, r) => sum + (r.solved || 0), 0);
-      const correct = inWindow.reduce((sum, r) => sum + (r.correct || 0), 0);
-      const accuracy = solved > 0 ? Math.round((correct / solved) * 100) : 0;
-      const hours = Math.round((solved * 2.5) / 60 * 10) / 10;
+      const accuracy =
+        inWindowRecords.length > 0
+          ? Math.round(
+              inWindowRecords.reduce((sum, r) => sum + r.accuracy_percentage, 0) /
+                inWindowRecords.length
+            )
+          : 0;
+
+      const entriesCount = inWindowRecords.length;
 
       let label = '';
       if (selectedPeriod === '7') {
@@ -303,17 +374,20 @@ export default function DesempenhoPage() {
         label,
         accuracy,
         hours,
-        solved,
+        entriesCount,
       });
     }
 
     return result;
-  }, [selectedPeriod, selectedSubjectFilter, questionRecords]);
+  }, [selectedPeriod, selectedSubjectFilter, learningRecords, studySessions]);
 
   // =========================================================================
   // 5. CÁLCULO DAS CURVAS SUAVES SVG (CATMULL-ROM SPLINE / BEZIER)
   // =========================================================================
-  const svgDimensions = { width: 720, height: 230, padX: 45, padY: 25, bottomH: 35 };
+  const svgDimensions = useMemo(
+    () => ({ width: 720, height: 230, padX: 45, padY: 25, bottomH: 35 }),
+    []
+  );
 
   const plotMetrics = useMemo(() => {
     const { width, height, padX, padY, bottomH } = svgDimensions;
@@ -331,12 +405,7 @@ export default function DesempenhoPage() {
 
     const pointsHours = chartData.map((d, i) => ({
       x: padX + i * stepX,
-      y: padY + (1 - Math.min(100, (d.hours / 50) * 100) / 100) * plotH,
-    }));
-
-    const pointsSolved = chartData.map((d, i) => ({
-      x: padX + i * stepX,
-      y: padY + (1 - Math.min(100, (d.solved / 60) * 100) / 100) * plotH,
+      y: padY + (1 - Math.min(100, (d.hours / 6) * 100) / 100) * plotH,
     }));
 
     const buildSmoothPath = (pts: { x: number; y: number }[]) => {
@@ -360,7 +429,6 @@ export default function DesempenhoPage() {
 
     const pathAcc = buildSmoothPath(pointsAcc);
     const pathHours = buildSmoothPath(pointsHours);
-    const pathSolved = buildSmoothPath(pointsSolved);
 
     const areaAcc = pointsAcc.length > 0
       ? `${pathAcc} L ${pointsAcc[pointsAcc.length - 1].x},${padY + plotH} L ${pointsAcc[0].x},${padY + plotH} Z`
@@ -371,10 +439,8 @@ export default function DesempenhoPage() {
       plotH,
       pointsAcc,
       pointsHours,
-      pointsSolved,
       pathAcc,
       pathHours,
-      pathSolved,
       areaAcc,
     };
   }, [chartData, svgDimensions]);
@@ -452,34 +518,40 @@ export default function DesempenhoPage() {
               </div>
             </div>
 
-            {/* Textos com Maior Destaque e Seção de Questões Resolvidas com Painel de LED */}
+            {/* Textos com Maior Destaque e Seção de Cadernos com Painel de LED */}
             <div className="text-center sm:text-left space-y-1 sm:space-y-1.5 flex-1 min-w-0">
               <div className="flex items-center justify-center sm:justify-start gap-2">
-                <CheckSquare className="h-5 w-5 text-[#C084FC]" />
+                <BookOpen className="h-5 w-5 text-[#C084FC]" />
                 <span className="text-sm sm:text-base font-extrabold uppercase tracking-widest text-[#C084FC]">
-                  Edital Concluído
+                  Cadernos do Edital
                 </span>
               </div>
 
               <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-white tracking-tight leading-tight">
-                Progresso total do edital
+                Progresso total dos cadernos
               </h2>
 
-              {/* SEÇÃO INTEGRADA: QUESTÕES RESOLVIDAS + PAINEL DE LED (CONFORME SOLICITADO) */}
-              <div className="pt-3 flex flex-wrap items-center gap-4 sm:gap-6">
-                {/* 1. Questões Resolvidas + 2. 200 de 18.851 abaixo sem parênteses */}
+              {/* SEÇÃO INTEGRADA: CADERNOS ESTUDADOS + RETENÇÃO NO PAINEL DE LED */}
+              <div className="pt-3 flex flex-wrap items-center justify-center sm:justify-start gap-4 sm:gap-6">
                 <div className="flex flex-col items-center sm:items-start">
                   <span className="text-xs sm:text-sm font-bold text-slate-200">
-                    Questões Resolvidas
+                    Cadernos Estudados
                   </span>
                   <span className="text-xs sm:text-sm font-mono text-slate-400 mt-0.5">
-                    {metrics.displaySolved.toLocaleString('pt-BR')} de {metrics.totalCatalogQuestions.toLocaleString('pt-BR')}
+                    {metrics.studiedNotebooksCount} de {metrics.totalNotebooksCount} cadernos
                   </span>
                 </div>
 
-                {/* 3. O percentual em Painel de LED (Imagem 2) diretamente ao lado */}
-                <div className="inline-flex items-center rounded-xl border border-[#3E3258] bg-[#0A0716] px-3.5 py-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.9),0_0_15px_rgba(245,158,11,0.1)]">
-                  <LedDotMatrix text={metrics.questionsPercentStr} />
+                {/* Retenção Média Geral no TEC Concursos em Painel de LED */}
+                <div className="flex items-center gap-3">
+                  <div className="flex flex-col items-center sm:items-start">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                      Retenção Geral TEC
+                    </span>
+                    <div className="mt-1 inline-flex items-center rounded-xl border border-[#3E3258] bg-[#0A0716] px-3.5 py-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.9),0_0_15px_rgba(245,158,11,0.1)]">
+                      <LedDotMatrix text={metrics.tecLedStr} />
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -510,35 +582,37 @@ export default function DesempenhoPage() {
             </div>
           </div>
 
-          {/* Card 2: Questões resolvidas */}
+          {/* Card 2: Cadernos trabalhados */}
           <div className="rounded-2xl border border-border/80 bg-background-card p-3.5 sm:p-4.5 flex flex-col justify-between shadow-lg">
             <div className="flex items-center justify-between gap-1.5">
               <span className="text-xs sm:text-[13px] font-semibold text-slate-400 whitespace-nowrap truncate">
-                Questões resolvidas
+                Cadernos trabalhados
               </span>
               <div className="rounded-lg p-1.5 text-purple-400 bg-purple-500/10 shrink-0">
-                <HelpCircle className="h-4 w-4" />
+                <BookOpen className="h-4 w-4" />
               </div>
             </div>
             <div className="mt-3">
               <p className="text-xl sm:text-2xl font-extrabold text-white tracking-tight whitespace-nowrap">
-                {metrics.displaySolved.toLocaleString('pt-BR')}
+                {metrics.studiedNotebooksCount}
               </p>
               <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-400 whitespace-nowrap">
                 <span>
-                  {metrics.displaySolved > 0
-                    ? `${metrics.displayCorrect.toLocaleString('pt-BR')} acertos registrados`
-                    : 'Nenhum registro ativo'}
+                  {metrics.completedNotebooksCount > 0
+                    ? `${metrics.completedNotebooksCount} com retenção ≥ 80%`
+                    : metrics.studiedNotebooksCount > 0
+                    ? 'Cadernos com registros'
+                    : 'Nenhum caderno ativo'}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Card 3: Taxa de acertos */}
+          {/* Card 3: Retenção no TEC */}
           <div className="rounded-2xl border border-border/80 bg-background-card p-3.5 sm:p-4.5 flex flex-col justify-between shadow-lg">
             <div className="flex items-center justify-between gap-1.5">
               <span className="text-xs sm:text-[13px] font-semibold text-slate-400 whitespace-nowrap truncate">
-                Taxa de acertos
+                Retenção no TEC
               </span>
               <div className="rounded-lg p-1.5 text-purple-400 bg-purple-500/10 shrink-0">
                 <CheckCircle2 className="h-4 w-4" />
@@ -561,29 +635,47 @@ export default function DesempenhoPage() {
                       cx="20"
                       cy="20"
                       r="15"
-                      stroke="#8B5CF6"
+                      stroke={
+                        metrics.globalTecRetention >= 80
+                          ? '#10B981'
+                          : metrics.globalTecRetention >= 60
+                          ? '#F59E0B'
+                          : metrics.globalTecRetention > 0
+                          ? '#EF4444'
+                          : '#8B5CF6'
+                      }
                       strokeWidth="4"
                       strokeLinecap="round"
                       fill="transparent"
                       strokeDasharray={2 * Math.PI * 15}
-                      strokeDashoffset={2 * Math.PI * 15 * (1 - metrics.accuracyRate / 100)}
+                      strokeDashoffset={2 * Math.PI * 15 * (1 - metrics.globalTecRetention / 100)}
                       className="drop-shadow-[0_0_6px_rgba(139,92,246,0.6)]"
                     />
                   </svg>
                 </div>
 
                 <p className="text-xl sm:text-2xl font-extrabold text-white tracking-tight leading-none whitespace-nowrap">
-                  {metrics.accuracyRate}%
+                  {metrics.globalTecRetention}%
                 </p>
               </div>
 
-              <div className="mt-1 flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-emerald-400 whitespace-nowrap">
-                <span>
-                  {metrics.displaySolved === 0
-                    ? 'Aguardando registros'
-                    : metrics.accuracyRate >= 80
+              <div className="mt-1 flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap">
+                <span
+                  className={
+                    metrics.studiedNotebooksCount === 0
+                      ? 'text-slate-400'
+                      : metrics.globalTecRetention >= 80
+                      ? 'text-emerald-400'
+                      : metrics.globalTecRetention >= 60
+                      ? 'text-amber-400'
+                      : 'text-rose-400'
+                  }
+                >
+                  {metrics.studiedNotebooksCount === 0
+                    ? 'Aguardando registros no TEC'
+                    : metrics.globalTecRetention >= 80
                     ? 'Excelente aproveitamento'
-                    : metrics.accuracyRate >= 60
+                    : metrics.globalTecRetention >= 60
                     ? 'Atenção recomendada'
                     : 'Ponto de atenção'}
                 </span>
@@ -661,10 +753,10 @@ export default function DesempenhoPage() {
 
           {/* Gráfico SVG Responsivo */}
           <div className="relative w-full overflow-x-auto pt-2">
-            {chartData.every((d) => d.solved === 0) && (
+            {chartData.every((d) => d.accuracy === 0 && d.hours === 0) && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
                 <div className="rounded-xl border border-border/80 bg-[#141026]/90 px-4 py-2 text-center text-xs text-slate-400 shadow-xl backdrop-blur-sm">
-                  Nenhuma questão registrada neste período. Adicione resoluções em Registrar Questões para visualizar o gráfico.
+                  Nenhum estudo registrado neste período. Estude com o cronômetro no Estudo Diário e lance seus desempenhos no Controle de Aprendizado para visualizar o gráfico.
                 </div>
               </div>
             )}
@@ -722,25 +814,16 @@ export default function DesempenhoPage() {
                 <path d={plotMetrics.areaAcc} fill="url(#purpleGradient)" />
               )}
 
-              {/* Curva Azul: Horas de Estudo */}
+              {/* Curva Azul Ciano: Horas Líquidas de Estudo */}
               <path
                 d={plotMetrics.pathHours}
                 fill="none"
                 stroke="#38BDF8"
-                strokeWidth="2"
+                strokeWidth="2.5"
                 strokeLinecap="round"
               />
 
-              {/* Curva Verde/Ciano: Questões Resolvidas */}
-              <path
-                d={plotMetrics.pathSolved}
-                fill="none"
-                stroke="#2DD4BF"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-
-              {/* Curva Lilás Neon Principal: Taxa de Acertos (com Glow Intenso) */}
+              {/* Curva Lilás Neon Principal: Taxa de Retenção no TEC Concursos (com Glow Intenso) */}
               <path
                 d={plotMetrics.pathAcc}
                 fill="none"
@@ -829,33 +912,31 @@ export default function DesempenhoPage() {
                 </p>
                 <div className="flex items-center gap-2 text-purple-300">
                   <span className="h-2 w-2 rounded-full bg-purple-400" />
-                  <span>Taxa de acertos: <strong>{chartData[hoveredPointIndex].accuracy}%</strong></span>
+                  <span>Retenção TEC: <strong>{chartData[hoveredPointIndex].accuracy}%</strong></span>
                 </div>
                 <div className="flex items-center gap-2 text-sky-300">
                   <span className="h-2 w-2 rounded-full bg-sky-400" />
-                  <span>Horas: <strong>{chartData[hoveredPointIndex].hours}h</strong></span>
+                  <span>Horas líquidas: <strong>{chartData[hoveredPointIndex].hours}h</strong></span>
                 </div>
-                <div className="flex items-center gap-2 text-teal-300">
-                  <span className="h-2 w-2 rounded-full bg-teal-400" />
-                  <span>Questões: <strong>{chartData[hoveredPointIndex].solved}</strong></span>
-                </div>
+                {chartData[hoveredPointIndex].entriesCount > 0 && (
+                  <div className="flex items-center gap-2 text-amber-300">
+                    <span className="h-2 w-2 rounded-full bg-amber-400" />
+                    <span>Lançamentos no TEC: <strong>{chartData[hoveredPointIndex].entriesCount}</strong></span>
+                  </div>
+                )}
               </div>
             )}
           </div>
 
-          {/* Legenda das 3 Linhas */}
+          {/* Legenda das Linhas */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-6 pt-3 border-t border-border/50 text-xs text-slate-400">
             <span className="flex items-center gap-2">
               <span className="h-1 w-5 rounded-full bg-[#C084FC] shadow-[0_0_8px_rgba(192,132,252,0.8)]" />
-              <span className="text-slate-300">Taxa de acertos</span>
+              <span className="text-slate-300">Retenção no TEC (%)</span>
             </span>
             <span className="flex items-center gap-2">
               <span className="h-1 w-5 rounded-full bg-[#38BDF8]" />
-              <span className="text-slate-300">Horas de estudo</span>
-            </span>
-            <span className="flex items-center gap-2">
-              <span className="h-1 w-5 rounded-full bg-[#2DD4BF]" />
-              <span className="text-slate-300">Questões resolvidas</span>
+              <span className="text-slate-300">Horas de estudo líquidas</span>
             </span>
           </div>
         </div>
@@ -881,18 +962,34 @@ export default function DesempenhoPage() {
                 {subjectPerformance.map((sub) => (
                   <div key={sub.code} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs sm:text-sm">
-                      <span className="font-semibold text-slate-200">
-                        {sub.name}
-                      </span>
-                      <span className="text-slate-400 text-xs">
-                        <strong className="text-white">{sub.percentage}%</strong> ({sub.solved} questões)
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-semibold text-slate-200 truncate">
+                          {sub.name}
+                        </span>
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${sub.phaseCfg.bg} ${sub.phaseCfg.color} ${sub.phaseCfg.border} shrink-0`}
+                          title={sub.phaseCfg.desc}
+                        >
+                          {sub.phaseCfg.icon} {sub.phaseCfg.label}
+                        </span>
+                      </div>
+                      <span className="text-slate-400 text-xs shrink-0 ml-2">
+                        <strong className="text-white">{sub.percentage}%</strong> ({sub.studiedNbsCount}/{sub.totalSubjectNbs} cadernos)
                       </span>
                     </div>
 
-                    {/* Barra de progresso horizontal em cor lilás neon */}
+                    {/* Barra de progresso horizontal semântica */}
                     <div className="h-2.5 w-full rounded-full bg-[#1F1A35] overflow-hidden border border-border/40">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#A855F7] to-[#C084FC] transition-all duration-700 shadow-[0_0_10px_rgba(192,132,252,0.65)]"
+                        className={`h-full rounded-full transition-all duration-700 ${
+                          sub.percentage >= 80
+                            ? 'bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_10px_rgba(16,185,129,0.5)]'
+                            : sub.percentage >= 60
+                            ? 'bg-gradient-to-r from-amber-500 to-orange-400 shadow-[0_0_10px_rgba(245,158,11,0.5)]'
+                            : sub.percentage > 0
+                            ? 'bg-gradient-to-r from-rose-500 to-pink-500 shadow-[0_0_10px_rgba(244,63,94,0.5)]'
+                            : 'bg-slate-700'
+                        }`}
                         style={{ width: `${Math.min(100, Math.max(0, sub.percentage))}%` }}
                       />
                     </div>
