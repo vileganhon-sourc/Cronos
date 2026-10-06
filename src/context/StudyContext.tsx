@@ -463,7 +463,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     try {
       const userStorage = getStorageKeys(uid);
 
-      // 1. Carrega ciclos, disciplinas, sessões e histórico da nuvem para este usuário específico
+      // 1. Carrega ciclos, disciplinas, sessões, histórico e cadernos da nuvem para este usuário específico
       const [
         { data: dbCycles },
         { data: dbSubjects },
@@ -471,6 +471,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         { data: dbQuestions },
         { data: dbSettings },
         { data: dbLearning },
+        { data: dbNotebooks },
       ] = await Promise.all([
         supabase
           .from('study_cycles')
@@ -502,6 +503,11 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           .select('*')
           .eq('user_id', uid)
           .order('created_at', { ascending: false }),
+        supabase
+          .from('cycle_notebooks')
+          .select('*')
+          .eq('user_id', uid)
+          .order('display_order', { ascending: true }),
       ]);
 
       // Se o usuário ainda não tiver ciclos no Supabase (novo usuário)
@@ -727,7 +733,33 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      // 2. Carrega histórico de questões e controle de aprendizado exclusivo do usuário logado
+      // 2. Carrega lista base de cadernos (priorizando Supabase ou INITIAL_NOTEBOOKS filtrados por deleted_ids)
+      let deletedNotebookIds: string[] = [];
+      try {
+        const savedDeleted = localStorage.getItem(`${userStorage.NOTEBOOKS}_deleted_ids`);
+        if (savedDeleted) {
+          deletedNotebookIds = JSON.parse(savedDeleted);
+        }
+      } catch {}
+
+      let baseNotebooks: NotebookItem[] = [];
+      if (dbNotebooks && dbNotebooks.length > 0) {
+        baseNotebooks = dbNotebooks
+          .filter((n) => !deletedNotebookIds.includes(n.id))
+          .map((n) => ({
+            id: n.id,
+            subject_code: n.subject_code,
+            name: n.name,
+            topics: n.topics || '',
+            questions_count: n.questions_count || 100,
+            display_order: n.display_order || 1,
+            is_completed: Boolean(n.is_completed),
+          }));
+      } else {
+        baseNotebooks = INITIAL_NOTEBOOKS.filter((nb) => !deletedNotebookIds.includes(nb.id));
+      }
+
+      // Carrega histórico de questões e controle de aprendizado exclusivo do usuário logado
       const cleanDbQuestions =
         dbQuestions && dbQuestions.length > 0
           ? dbQuestions.filter(
@@ -783,8 +815,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         } catch {}
       }
 
-      setCatalogNotebooks((prev) =>
-        prev.map((nb) => {
+      setCatalogNotebooks(
+        baseNotebooks.map((nb) => {
           const nbRecords = cleanDbQuestions.filter((q) => q.notebook_id === nb.id);
           const latestLearning = effectiveLearnings.find((l) => l.notebook_id === nb.id);
           if (nbRecords.length > 0 || latestLearning) {
@@ -807,7 +839,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             ...nb,
             questions_solved: 0,
             questions_correct: 0,
-            is_completed: false,
+            is_completed: Boolean(nb.is_completed),
           };
         })
       );
@@ -941,6 +973,33 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     clearGlobalLegacyStorage();
     setIsHydrated(true);
   }, []);
+
+  // Revalidação em tempo real ao focar a aba ou retornar da tela de bloqueio (Cross-Device Sync)
+  useEffect(() => {
+    if (!userId) return;
+
+    let lastSync = Date.now();
+    const handleRevalidate = () => {
+      // Throttle de 3 segundos para evitar queries excessivas
+      if (Date.now() - lastSync > 3000) {
+        lastSync = Date.now();
+        loadUserDataFromSupabase(userId);
+      }
+    };
+
+    window.addEventListener('focus', handleRevalidate);
+    const onVisChange = () => {
+      if (document.visibilityState === 'visible') {
+        handleRevalidate();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+
+    return () => {
+      window.removeEventListener('focus', handleRevalidate);
+      document.removeEventListener('visibilitychange', onVisChange);
+    };
+  }, [userId, loadUserDataFromSupabase]);
 
   const toggleSound = useCallback(() => {
     setSoundEnabledState((prev) => {
@@ -1258,10 +1317,11 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
 
   // B. Ações de Cadernos do Acervo
   const addCatalogNotebook = (data: Omit<NotebookItem, 'id' | 'display_order'>) => {
+    const tempId = `nb-${Date.now()}`;
     setCatalogNotebooks((prev) => {
       const subjectNbs = prev.filter((n) => n.subject_code === data.subject_code);
       const newNb: NotebookItem = {
-        id: `nb-${Date.now()}`,
+        id: tempId,
         subject_code: data.subject_code,
         name: data.name,
         topics: data.topics,
@@ -1270,22 +1330,77 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       };
       return [...prev, newNb];
     });
+
+    if (userId) {
+      supabase
+        .from('cycle_notebooks')
+        .insert({
+          user_id: userId,
+          subject_code: data.subject_code,
+          name: data.name,
+          topics: data.topics,
+          questions_count: Number(data.questions_count) || 100,
+          display_order: 99,
+        })
+        .select()
+        .single()
+        .then(({ data: dbNb, error }) => {
+          if (!error && dbNb?.id) {
+            setCatalogNotebooks((prev) =>
+              prev.map((nb) => (nb.id === tempId ? { ...nb, id: dbNb.id } : nb))
+            );
+          }
+        });
+    }
   };
 
   const updateCatalogNotebook = (id: string, data: Partial<NotebookItem>) => {
     setCatalogNotebooks((prev) =>
       prev.map((nb) => (nb.id === id ? { ...nb, ...data } : nb))
     );
+
+    if (userId && isUUID(id)) {
+      const updatePayload: Record<string, any> = {};
+      if (data.name !== undefined) updatePayload.name = data.name;
+      if (data.topics !== undefined) updatePayload.topics = data.topics;
+      if (data.questions_count !== undefined) updatePayload.questions_count = data.questions_count;
+
+      supabase.from('cycle_notebooks').update(updatePayload).eq('id', id).then();
+    }
   };
 
   const updateNotebookQuestions = (id: string, questionsCount: number) => {
     setCatalogNotebooks((prev) =>
       prev.map((nb) => (nb.id === id ? { ...nb, questions_count: Math.max(1, questionsCount) } : nb))
     );
+
+    if (userId && isUUID(id)) {
+      supabase
+        .from('cycle_notebooks')
+        .update({ questions_count: Math.max(1, questionsCount) })
+        .eq('id', id)
+        .then();
+    }
   };
 
   const deleteCatalogNotebook = (id: string) => {
     setCatalogNotebooks((prev) => prev.filter((nb) => nb.id !== id));
+
+    if (userId) {
+      if (isUUID(id)) {
+        supabase.from('cycle_notebooks').delete().eq('id', id).then();
+      }
+
+      try {
+        const userStorage = getStorageKeys(userId);
+        const savedDeleted = localStorage.getItem(`${userStorage.NOTEBOOKS}_deleted_ids`) || '[]';
+        const deletedIds: string[] = JSON.parse(savedDeleted);
+        if (!deletedIds.includes(id)) {
+          deletedIds.push(id);
+          localStorage.setItem(`${userStorage.NOTEBOOKS}_deleted_ids`, JSON.stringify(deletedIds));
+        }
+      } catch {}
+    }
   };
 
   // C. Ações de Configuração dos Ciclos

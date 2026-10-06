@@ -85,20 +85,28 @@ export default function Home() {
     }
   }, [activeCycleSubjects, currentPointerId]);
 
+  // Reseta caderno selecionado manualmente ao mudar a matéria ativa
+  useEffect(() => {
+    setSelectedNotebookId('');
+  }, [currentPointerId]);
+
   // Matéria selecionada atualmente no cronômetro
   const currentSubject =
     activeCycleSubjects.find((s) => s.id === currentPointerId) ||
     activeCycleSubjects[0] ||
     null;
 
-  // Caderno atualmente selecionado ou o próximo sugerido da matéria
+  // Caderno atualmente selecionado ou o próximo sugerido da matéria (estritamente filtrado pela matéria atual)
   const currentNotebook = useMemo(() => {
     if (!currentSubject) return null;
+    const sCode = currentSubject.code || resolveSubjectCode(currentSubject.name, currentSubject.display_order);
+
     if (selectedNotebookId) {
-      const found = catalogNotebooks.find((n) => n.id === selectedNotebookId);
+      const found = catalogNotebooks.find(
+        (n) => n.id === selectedNotebookId && n.subject_code.toUpperCase() === sCode.toUpperCase()
+      );
       if (found) return found;
     }
-    const sCode = currentSubject.code || resolveSubjectCode(currentSubject.name, currentSubject.display_order);
     return getNextNotebookForSubject(sCode, activeStudyCycleNumber);
   }, [currentSubject, selectedNotebookId, catalogNotebooks, getNextNotebookForSubject, activeStudyCycleNumber]);
 

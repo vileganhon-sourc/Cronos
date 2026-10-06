@@ -185,16 +185,54 @@ export function StudyTimer({
   const hasSubjects = Boolean(currentSubject && allSubjects.length > 0);
 
   const targetEndTimeRef = useRef<number | null>(null);
+  const isProcessingRef = useRef<boolean>(false);
+
+  // Recupera sessão ativa de localStorage na montagem ou sincroniza
+  useEffect(() => {
+    if (typeof window === 'undefined' || !currentSubject) return;
+    try {
+      const savedSessionStr = localStorage.getItem('cronos_running_session');
+      if (savedSessionStr) {
+        const session = JSON.parse(savedSessionStr);
+        if (session && session.subjectId === currentSubject.id && session.targetEndTime) {
+          const now = Date.now();
+          if (session.targetEndTime > now) {
+            targetEndTimeRef.current = session.targetEndTime;
+            setTimeLeft(Math.max(1, Math.ceil((session.targetEndTime - now) / 1000)));
+            setIsRunning(true);
+          } else {
+            // Tempo expirou enquanto o app esteve fechado
+            localStorage.removeItem('cronos_running_session');
+            const totalSeconds = (currentSubject.block_minutes || 15) * 60;
+            setTimeLeft(0);
+            setIsRunning(false);
+          }
+        }
+      }
+    } catch {}
+  }, [currentSubject?.id]);
 
   // Concluir bloco
-  const handleComplete = useCallback(() => {
+  const handleComplete = useCallback((explicitStudiedSeconds?: number) => {
     if (!hasSubjects || !currentSubject) return;
+    if (isProcessingRef.current) return;
+    isProcessingRef.current = true;
+
     setIsRunning(false);
     targetEndTimeRef.current = null;
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem('cronos_running_session');
+      } catch {}
+    }
 
     const totalSeconds = (currentSubject?.block_minutes || 15) * 60;
-    const studiedSeconds = Math.max(0, totalSeconds - timeLeft) || totalSeconds;
-    const minutesStudied = Math.round(studiedSeconds / 60);
+    // Se a expiração foi natural (timer zerou), garante o bloco nominal completo
+    const studiedSeconds = explicitStudiedSeconds !== undefined
+      ? Math.max(1, Math.min(totalSeconds, explicitStudiedSeconds))
+      : totalSeconds;
+
+    const minutesStudied = Math.max(1, Math.round(studiedSeconds / 60));
     const roundMinutes = currentSubject.studied_minutes || 0;
     const willCompleteSubject = (roundMinutes + minutesStudied) >= currentSubject.allocated_minutes;
 
@@ -219,7 +257,11 @@ export function StudyTimer({
 
     // Reseta para o próximo bloco
     setTimeLeft(totalSeconds);
-  }, [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, timeLeft, activeNb]);
+
+    setTimeout(() => {
+      isProcessingRef.current = false;
+    }, 600);
+  }, [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, activeNb]);
 
   // Tick do cronômetro desacoplado para não recriar a cada segundo
   const handleCompleteRef = useRef(handleComplete);
@@ -229,6 +271,11 @@ export function StudyTimer({
   useEffect(() => {
     if (!isRunning || !hasSubjects) {
       targetEndTimeRef.current = null;
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.removeItem('cronos_running_session');
+        } catch {}
+      }
       return;
     }
 
@@ -237,16 +284,31 @@ export function StudyTimer({
       targetEndTimeRef.current = Date.now() + timeLeft * 1000;
     }
 
+    if (typeof window !== 'undefined' && currentSubject) {
+      try {
+        localStorage.setItem(
+          'cronos_running_session',
+          JSON.stringify({
+            targetEndTime: targetEndTimeRef.current,
+            subjectId: currentSubject.id,
+            blockMinutes: currentSubject.block_minutes || 15,
+            startedAt: Date.now(),
+          })
+        );
+      } catch {}
+    }
+
     // Função de sincronização com o relógio de hardware
     const checkElapsed = () => {
-      if (!targetEndTimeRef.current) return;
+      if (!targetEndTimeRef.current || isProcessingRef.current) return;
       const now = Date.now();
       const remaining = Math.max(0, Math.ceil((targetEndTimeRef.current - now) / 1000));
 
       if (remaining <= 0) {
         targetEndTimeRef.current = null;
         setTimeLeft(0);
-        handleCompleteRef.current();
+        const totalSecs = (currentSubject?.block_minutes || 15) * 60;
+        handleCompleteRef.current(totalSecs);
       } else {
         setTimeLeft(remaining);
       }
@@ -328,7 +390,7 @@ export function StudyTimer({
         wakeLockSentinel.release().catch(() => {});
       }
     };
-  }, [isRunning, hasSubjects]);
+  }, [isRunning, hasSubjects, currentSubject]);
 
   // Alterna Iniciar / Pausar Cronômetro
   const handleToggleTimer = () => {
@@ -341,6 +403,11 @@ export function StudyTimer({
         targetEndTimeRef.current = Date.now() + timeLeft * 1000;
       } else {
         targetEndTimeRef.current = null;
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.removeItem('cronos_running_session');
+          } catch {}
+        }
       }
       return next;
     });
@@ -351,6 +418,11 @@ export function StudyTimer({
     if (!hasSubjects) return;
     setIsRunning(false);
     targetEndTimeRef.current = null;
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem('cronos_running_session');
+      } catch {}
+    }
     const mins = currentSubject?.block_minutes || 15;
     setTimeLeft(mins * 60);
   };
