@@ -52,7 +52,17 @@ export function ActiveCycleQueue({
   onOpenInitialCycleModal,
   onOpenAddSubjectModal,
 }: ActiveCycleQueueProps) {
-  const { assignNotebookToBlock, activeStudyCycleNumber, getSubjectStudyStats, evolutionState, catalogSubjects } = useStudyContext();
+  const {
+    assignNotebookToBlock,
+    activeStudyCycleNumber,
+    getSubjectStudyStats,
+    evolutionState,
+    catalogSubjects,
+    resetSubjectRoundBlocks,
+    resetActiveCycleBlocksForNewRound,
+  } = useStudyContext();
+
+  const targetCycleNum = activeCycleNumber || activeStudyCycleNumber || 1;
 
   // Estado para Modal de Alteração de Caderno do Bloco
   const [editingBlock, setEditingBlock] = useState<{
@@ -80,9 +90,14 @@ export function ActiveCycleQueue({
 
   const handleSaveBlockNotebook = (blockIndex: number, notebookCode: string) => {
     if (!editingBlock) return;
-    const targetCycleNum = activeCycleNumber || activeStudyCycleNumber;
     assignNotebookToBlock(targetCycleNum, editingBlock.subject.id, blockIndex, notebookCode);
     setEditingBlock(null);
+  };
+
+  const handleResetCurrentCycle = () => {
+    if (window.confirm('Deseja reiniciar os blocos desta volta para todas as matérias do ciclo? (Seu histórico de horas totais não será apagado)')) {
+      resetActiveCycleBlocksForNewRound(targetCycleNum);
+    }
   };
 
   return (
@@ -102,6 +117,19 @@ export function ActiveCycleQueue({
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Botão Reiniciar Volta do Ciclo */}
+          {totalSubjects > 0 && (
+            <button
+              onClick={handleResetCurrentCycle}
+              title="Reiniciar os blocos da volta atual (mantém horas totais salvas)"
+              className="flex items-center gap-1.5 rounded-xl border border-border/80 bg-background/60 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-primary/50 hover:text-white active:scale-95"
+            >
+              <RotateCw className="h-3.5 w-3.5 text-primary-light" />
+              <span className="hidden sm:inline">Reiniciar Volta</span>
+              <span className="sm:hidden">Reiniciar</span>
+            </button>
+          )}
+
           {/* Toggle Ocultar Concluídas (HU-08) */}
           {totalSubjects > 0 && (
             <button
@@ -266,12 +294,26 @@ export function ActiveCycleQueue({
                           <span className="text-slate-500">·</span>
                           <strong className="text-emerald-400 font-bold">{percent}%</strong>
                           {isTargetAchieved && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 inline-flex items-center gap-1">
-                              <Sparkles className="h-3 w-3 text-emerald-400" />
-                              {roundMinutes > subject.allocated_minutes
-                                ? `+${formatDuration(roundMinutes - subject.allocated_minutes)} Bônus`
-                                : 'Meta Batida! 🎯'}
-                            </span>
+                            <>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 inline-flex items-center gap-1">
+                                <Sparkles className="h-3 w-3 text-emerald-400" />
+                                {roundMinutes > subject.allocated_minutes
+                                  ? `+${formatDuration(roundMinutes - subject.allocated_minutes)} Bônus`
+                                  : 'Meta Batida! 🎯'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  resetSubjectRoundBlocks(targetCycleNum, subject.id);
+                                }}
+                                title="Reiniciar os blocos desta matéria na volta atual (mantém horas totais salvas)"
+                                className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/20 text-primary-light border border-primary/40 inline-flex items-center gap-1 hover:bg-primary/30 active:scale-95 transition"
+                              >
+                                <RotateCw className="h-2.5 w-2.5" />
+                                <span>Nova Volta</span>
+                              </button>
+                            </>
                           )}
                         </span>
                         <span className="text-slate-600 hidden sm:inline">•</span>

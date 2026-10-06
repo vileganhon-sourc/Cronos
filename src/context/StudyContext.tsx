@@ -355,6 +355,7 @@ interface StudyContextType {
     totalMinutes: number;
   };
   resetActiveCycleBlocksForNewRound: (cycleNumber: number) => void;
+  resetSubjectRoundBlocks: (cycleNumber: number, subjectId: string) => void;
 }
 
 const StudyContext = createContext<StudyContextType | undefined>(undefined);
@@ -3190,20 +3191,86 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const resetSubjectRoundBlocks = useCallback(
+    (cycleNumber: number, subjectId: string) => {
+      setCycles((prev) => {
+        const updated = prev.map((c) => {
+          if (c.cycle_number !== cycleNumber) return c;
+          return {
+            ...c,
+            subjects: c.subjects.map((sub) => {
+              if (sub.id !== subjectId) return sub;
+              return {
+                ...sub,
+                studied_minutes: 0,
+                assigned_notebooks: [],
+              };
+            }),
+          };
+        });
+
+        try {
+          if (userId) {
+            const userStorage = getStorageKeys(userId);
+            localStorage.setItem(userStorage.CYCLES, JSON.stringify(updated));
+          }
+        } catch {}
+
+        return updated;
+      });
+
+      // Persiste no Supabase zerando studied_minutes desta matéria específica
+      if (userId && isUUID(subjectId)) {
+        const targetC = cycles.find((c) => c.cycle_number === cycleNumber);
+        const targetSub = targetC?.subjects.find((s) => s.id === subjectId);
+        const subCode = targetSub?.code || (targetSub ? resolveSubjectCode(targetSub.name) : '');
+        const meta = {
+          code: subCode,
+          assigned_notebooks: [],
+          selected_notebook_ids: targetSub?.selected_notebook_ids,
+          is_revision: Boolean(targetSub?.is_revision),
+          block_minutes: targetSub?.block_minutes || 15,
+        };
+
+        supabase
+          .from('cycle_subjects')
+          .update({
+            studied_minutes: 0,
+            notes: JSON.stringify(meta),
+          })
+          .eq('id', subjectId)
+          .then(({ error }) => {
+            if (error) console.warn('Aviso: erro ao reiniciar blocos da matéria no Supabase:', error.message);
+          });
+      }
+    },
+    [cycles, userId, isUUID, supabase]
+  );
+
   const resetActiveCycleBlocksForNewRound = useCallback(
     (cycleNumber: number) => {
-      setCycles((prev) =>
-        prev.map((c) => {
+      setCycles((prev) => {
+        const updated = prev.map((c) => {
           if (c.cycle_number !== cycleNumber) return c;
           return {
             ...c,
             subjects: c.subjects.map((sub) => ({
               ...sub,
               studied_minutes: 0,
+              assigned_notebooks: [],
             })),
           };
-        })
-      );
+        });
+
+        try {
+          if (userId) {
+            const userStorage = getStorageKeys(userId);
+            localStorage.setItem(userStorage.CYCLES, JSON.stringify(updated));
+          }
+        } catch {}
+
+        return updated;
+      });
 
       // Persiste no Supabase zerando studied_minutes dos cycle_subjects daquele ciclo
       if (userId) {
@@ -3814,6 +3881,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         studySessions,
         getSubjectStudyStats,
         resetActiveCycleBlocksForNewRound,
+        resetSubjectRoundBlocks,
       }}
     >
       {children}
