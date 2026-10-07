@@ -45,6 +45,11 @@ export function StudyTimer({
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [internalNotebookId, setInternalNotebookId] = useState<string>('');
 
+  const targetEndTimeRef = useRef<number | null>(null);
+  const isProcessingRef = useRef<boolean>(false);
+  const lastCompletedKeyRef = useRef<string | null>(null);
+  const wakeLockRef = useRef<any>(null);
+
   const subjectStats = useMemo(() => {
     if (!currentSubject) {
       return { todayMinutes: 0, weekMinutes: 0, monthMinutes: 0, totalMinutes: 0 };
@@ -53,10 +58,9 @@ export function StudyTimer({
     return getSubjectStudyStats(currentSubject.id, code);
   }, [currentSubject, getSubjectStudyStats]);
 
-  // Garante fallback correto quando propNotebookId for string vazia ""
   const activeNotebookId = (propNotebookId && propNotebookId.trim() !== '') ? propNotebookId : internalNotebookId;
 
-  // Filtrar cadernos da matéria atualmente selecionada (seguindo estritamente a regra do Ciclo Contínuo)
+  // Filtrar cadernos da matéria atualmente selecionada
   const subjectNotebooks = useMemo(() => {
     if (!currentSubject) return [];
     const code = (
@@ -80,15 +84,13 @@ export function StudyTimer({
       if (filtered.length > 0) return filtered;
     }
 
-    // REGRA DO MÉTODO DO CICLO CONTÍNUO:
-    // Nunca exibe todo o acervo do edital no cronômetro. Limita à capacidade ativa sequencial desbloqueada!
     return nbs.slice(0, unlockedCap);
   }, [catalogNotebooks, currentSubject, evolutionState?.unlocked_notebooks_per_subject]);
 
   const prevSubjectIdRef = useRef<string | null>(null);
   const prevBlockIdxRef = useRef<number | null>(null);
 
-  // Sincroniza o caderno da matéria selecionada com base no bloco atual ou no histórico de ciclos
+  // Sincroniza caderno com o bloco ativo
   useEffect(() => {
     if (!currentSubject || subjectNotebooks.length === 0) {
       setInternalNotebookId('');
@@ -107,11 +109,9 @@ export function StudyTimer({
     const exists = subjectNotebooks.some((nb) => nb.id === activeNotebookId);
     const assignedCode = currentSubject.assigned_notebooks?.[currentBlockIdx];
 
-    // Se mudou de matéria, mudou de bloco, ou o caderno ativo atual não pertence à matéria
     if (isSubjectChanged || isBlockChanged || !exists) {
       let targetNb: (typeof subjectNotebooks)[0] | undefined;
 
-      // 1. Se este bloco já possui um caderno expressamente gravado
       if (assignedCode) {
         targetNb = subjectNotebooks.find((nb) => {
           const code =
@@ -121,7 +121,6 @@ export function StudyTimer({
         });
       }
 
-      // 2. Se não mudou de matéria e o caderno ativo atual ainda NÃO concluiu sua passagem, mantém nele!
       if (!targetNb && !isSubjectChanged && exists) {
         const currentActiveNb = subjectNotebooks.find((nb) => nb.id === activeNotebookId);
         if (currentActiveNb) {
@@ -138,8 +137,6 @@ export function StudyTimer({
         }
       }
 
-      // 3. Se ainda não definiu (concluiu caderno, trocou matéria ou 1º acesso):
-      // Usa getNextNotebookForSubject que já sabe continuar se não concluído ou avançar se concluído
       if (!targetNb && getNextNotebookForSubject && currentSubject) {
         const sCode = currentSubject.code || resolveSubjectCode(currentSubject.name, currentSubject.display_order);
         const nextSuggested = getNextNotebookForSubject(sCode, activeStudyCycleNumber);
@@ -149,7 +146,6 @@ export function StudyTimer({
         }
       }
 
-      // 4. Fallback de segurança
       if (!targetNb) {
         targetNb = subjectNotebooks[0];
       }
@@ -163,7 +159,6 @@ export function StudyTimer({
     subjectNotebooks,
     activeNotebookId,
     currentSubject,
-    currentSubject?.studied_minutes,
     onSelectNotebook,
     getNextNotebookForSubject,
     activeStudyCycleNumber,
@@ -175,45 +170,9 @@ export function StudyTimer({
     [subjectNotebooks, activeNotebookId]
   );
 
-  // Atualiza duração padrão do bloco se a matéria mudar (NÃO depende de isRunning para não resetar no pause!)
-  useEffect(() => {
-    setIsRunning(false);
-    const mins = currentSubject?.block_minutes || 15;
-    setTimeLeft(mins * 60);
-  }, [currentSubject?.id, currentSubject?.block_minutes]);
-
   const hasSubjects = Boolean(currentSubject && allSubjects.length > 0);
 
-  const targetEndTimeRef = useRef<number | null>(null);
-  const isProcessingRef = useRef<boolean>(false);
-  const lastCompletedKeyRef = useRef<string | null>(null);
-
-  // Recupera sessão ativa de localStorage na montagem ou sincroniza
-  useEffect(() => {
-    if (typeof window === 'undefined' || !currentSubject) return;
-    try {
-      const savedSessionStr = localStorage.getItem('cronos_running_session');
-      if (savedSessionStr) {
-        const session = JSON.parse(savedSessionStr);
-        if (session && session.subjectId === currentSubject.id && session.targetEndTime) {
-          const now = Date.now();
-          if (session.targetEndTime > now) {
-            targetEndTimeRef.current = session.targetEndTime;
-            setTimeLeft(Math.max(1, Math.ceil((session.targetEndTime - now) / 1000)));
-            setIsRunning(true);
-          } else {
-            // Tempo expirou enquanto o app esteve fechado
-            localStorage.removeItem('cronos_running_session');
-            const totalSeconds = (currentSubject.block_minutes || 15) * 60;
-            setTimeLeft(0);
-            setIsRunning(false);
-          }
-        }
-      }
-    } catch {}
-  }, [currentSubject?.id]);
-
-  // Concluir bloco
+  // Concluir bloco e avançar exatamente 1 bloco
   const handleComplete = useCallback((explicitStudiedSeconds?: number) => {
     if (!hasSubjects || !currentSubject) return;
     if (isProcessingRef.current) return;
@@ -228,7 +187,6 @@ export function StudyTimer({
     }
 
     const totalSeconds = (currentSubject?.block_minutes || 15) * 60;
-    // Se a expiração foi natural (timer zerou), garante o bloco nominal completo
     const studiedSeconds = explicitStudiedSeconds !== undefined
       ? Math.max(1, Math.min(totalSeconds, explicitStudiedSeconds))
       : totalSeconds;
@@ -249,14 +207,14 @@ export function StudyTimer({
 
     sendTimerNotification(
       '⏰ Bloco Finalizado!',
-      `${currentSubject.name}${activeNotebookCode ? ` • Caderno ${activeNotebookCode}` : ''} (+15m contabilizados)`
+      `${currentSubject.name}${activeNotebookCode ? ` • Caderno ${activeNotebookCode}` : ''} (+${minutesStudied}m contabilizados)`
     );
 
-    const blocksCount = currentSubject?.blocks || Math.max(1, Math.round(studiedSeconds / 900));
-
+    // CORREÇÃO: Registra a quantidade de blocos concluídos nesta sessão (sempre 1 no modo regressivo)
+    const blocksCount = Math.max(1, Math.round(studiedSeconds / totalSeconds));
     onCompleteBlock(studiedSeconds, blocksCount, 'countdown');
 
-    // Reseta para o próximo bloco
+    // Reseta o display para o próximo bloco nominal
     setTimeLeft(totalSeconds);
 
     setTimeout(() => {
@@ -264,13 +222,81 @@ export function StudyTimer({
     }, 600);
   }, [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, activeNb]);
 
-  // Tick do cronômetro desacoplado para não recriar a cada segundo
   const handleCompleteRef = useRef(handleComplete);
   handleCompleteRef.current = handleComplete;
 
-  // Sincronização por Timestamp Real e Segundo Plano (Mobile Background / Web Worker / Tab Switch)
+  // Atualiza tempo padrão caso a matéria mude
   useEffect(() => {
-    if (!isRunning || !hasSubjects) {
+    setIsRunning(false);
+    targetEndTimeRef.current = null;
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem('cronos_running_session');
+      } catch {}
+    }
+    const mins = currentSubject?.block_minutes || 15;
+    setTimeLeft(mins * 60);
+  }, [currentSubject?.id, currentSubject?.block_minutes]);
+
+  // Recupera sessão ativa de localStorage na montagem
+  useEffect(() => {
+    if (typeof window === 'undefined' || !currentSubject) return;
+    try {
+      const savedSessionStr = localStorage.getItem('cronos_running_session');
+      if (savedSessionStr) {
+        const session = JSON.parse(savedSessionStr);
+        if (session && session.subjectId === currentSubject.id && session.targetEndTime) {
+          const now = Date.now();
+          if (session.targetEndTime > now) {
+            targetEndTimeRef.current = session.targetEndTime;
+            setTimeLeft(Math.max(1, Math.ceil((session.targetEndTime - now) / 1000)));
+            setIsRunning(true);
+          } else {
+            // CORREÇÃO: O bloco finalizou enquanto o navegador estava suspenso. Computa a conclusão do bloco.
+            localStorage.removeItem('cronos_running_session');
+            targetEndTimeRef.current = null;
+            const totalSeconds = (currentSubject.block_minutes || 15) * 60;
+            handleCompleteRef.current(totalSeconds);
+          }
+        }
+      }
+    } catch {}
+  }, [currentSubject?.id]);
+
+  // Gerenciamento seguro da Screen Wake Lock API
+  const requestWakeLock = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && 'wakeLock' in navigator && isRunning) {
+      try {
+        if (!wakeLockRef.current || wakeLockRef.current.released) {
+          wakeLockRef.current = await (navigator as any).wakeLock.request('screen');
+        }
+      } catch {}
+    }
+  }, [isRunning]);
+
+  const releaseWakeLock = useCallback(async () => {
+    if (wakeLockRef.current && typeof wakeLockRef.current.release === 'function') {
+      try {
+        await wakeLockRef.current.release();
+      } catch {}
+      wakeLockRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isRunning) {
+      requestWakeLock();
+    } else {
+      releaseWakeLock();
+    }
+    return () => {
+      releaseWakeLock();
+    };
+  }, [isRunning, requestWakeLock, releaseWakeLock]);
+
+  // Loop de contagem e verificação com timestamp de hardware
+  useEffect(() => {
+    if (!isRunning || !hasSubjects || !currentSubject) {
       targetEndTimeRef.current = null;
       if (typeof window !== 'undefined') {
         try {
@@ -280,12 +306,11 @@ export function StudyTimer({
       return;
     }
 
-    // Define o horário de término alvo se ainda não estiver definido
     if (!targetEndTimeRef.current) {
       targetEndTimeRef.current = Date.now() + timeLeft * 1000;
     }
 
-    if (typeof window !== 'undefined' && currentSubject) {
+    if (typeof window !== 'undefined') {
       try {
         localStorage.setItem(
           'cronos_running_session',
@@ -299,27 +324,25 @@ export function StudyTimer({
       } catch {}
     }
 
-    // Função de sincronização com o relógio de hardware
     const checkElapsed = () => {
       if (!targetEndTimeRef.current || isProcessingRef.current) return;
       const now = Date.now();
       const remaining = Math.max(0, Math.ceil((targetEndTimeRef.current - now) / 1000));
 
       if (remaining <= 0) {
-        const sessionKey = `${currentSubject?.id}_${targetEndTimeRef.current}`;
+        const sessionKey = `${currentSubject.id}_${targetEndTimeRef.current}`;
         if (lastCompletedKeyRef.current === sessionKey) return;
         lastCompletedKeyRef.current = sessionKey;
 
         targetEndTimeRef.current = null;
         setTimeLeft(0);
-        const totalSecs = (currentSubject?.block_minutes || 15) * 60;
+        const totalSecs = (currentSubject.block_minutes || 15) * 60;
         handleCompleteRef.current(totalSecs);
       } else {
         setTimeLeft(remaining);
       }
     };
 
-    // Web Worker para manter ticks ativos em segundo plano no celular
     let worker: Worker | null = null;
     let workerUrl: string | null = null;
     let interval: NodeJS.Timeout | null = null;
@@ -347,14 +370,14 @@ export function StudyTimer({
       };
       worker.postMessage('start');
     } catch {
-      // Fallback para setInterval se Web Worker não estiver disponível
       interval = setInterval(checkElapsed, 500);
     }
 
-    // Escuta eventos de troca de app / retorno da tela no celular
+    // Ao desbloquear o celular ou focar a aba, sincroniza e readquire o Wake Lock
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         checkElapsed();
+        requestWakeLock();
         soundEffects.init();
         soundEffects.checkPending();
       }
@@ -362,25 +385,13 @@ export function StudyTimer({
 
     const onWindowFocus = () => {
       checkElapsed();
+      requestWakeLock();
       soundEffects.init();
       soundEffects.checkPending();
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('focus', onWindowFocus);
-
-    // Screen Wake Lock API (mantém a tela acesa durante o estudo se suportado pelo navegador)
-    let wakeLockSentinel: any = null;
-    if (typeof navigator !== 'undefined' && 'wakeLock' in navigator) {
-      try {
-        (navigator as any).wakeLock
-          .request('screen')
-          .then((lock: any) => {
-            wakeLockSentinel = lock;
-          })
-          .catch(() => {});
-      } catch {}
-    }
 
     return () => {
       if (worker) {
@@ -395,31 +406,37 @@ export function StudyTimer({
       }
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('focus', onWindowFocus);
-      if (wakeLockSentinel && typeof wakeLockSentinel.release === 'function') {
-        wakeLockSentinel.release().catch(() => {});
-      }
     };
-  }, [isRunning, hasSubjects, currentSubject]);
+  // CORREÇÃO: Dependências estáveis para não desmontar o timer em atualizações internas de estatísticas
+  }, [isRunning, hasSubjects, currentSubject?.id, currentSubject?.block_minutes, requestWakeLock]);
 
-  // Alterna Iniciar / Pausar Cronômetro
+  // Alterna Iniciar / Pausar
   const handleToggleTimer = () => {
     if (!hasSubjects) return;
-    setIsRunning((prev) => {
-      const next = !prev;
-      if (next) {
-        soundEffects.init();
-        requestNotificationPermission();
-        targetEndTimeRef.current = Date.now() + timeLeft * 1000;
-      } else {
-        targetEndTimeRef.current = null;
-        if (typeof window !== 'undefined') {
-          try {
-            localStorage.removeItem('cronos_running_session');
-          } catch {}
-        }
+
+    if (isRunning) {
+      setIsRunning(false);
+      targetEndTimeRef.current = null;
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.removeItem('cronos_running_session');
+        } catch {}
       }
-      return next;
-    });
+    } else {
+      soundEffects.init();
+      requestNotificationPermission();
+
+      // CORREÇÃO: Se o timer estiver zerado, reinicia com a duração nominal do bloco
+      const totalSecs = (currentSubject?.block_minutes || 15) * 60;
+      const initialSeconds = timeLeft > 0 ? timeLeft : totalSecs;
+
+      if (timeLeft <= 0) {
+        setTimeLeft(totalSecs);
+      }
+
+      targetEndTimeRef.current = Date.now() + initialSeconds * 1000;
+      setIsRunning(true);
+    }
   };
 
   // Reiniciar Cronômetro
@@ -427,6 +444,7 @@ export function StudyTimer({
     if (!hasSubjects) return;
     setIsRunning(false);
     targetEndTimeRef.current = null;
+    lastCompletedKeyRef.current = null;
     if (typeof window !== 'undefined') {
       try {
         localStorage.removeItem('cronos_running_session');
@@ -436,7 +454,6 @@ export function StudyTimer({
     setTimeLeft(mins * 60);
   };
 
-  // Formata MM:SS
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
@@ -457,7 +474,6 @@ export function StudyTimer({
 
       {/* Seletor de Matéria e Caderno em Estudo */}
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {/* Coluna 1: Matéria em Estudo */}
         <div className="rounded-xl border border-border/80 bg-background-elevated/40 p-3 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
@@ -496,7 +512,6 @@ export function StudyTimer({
           )}
         </div>
 
-        {/* Coluna 2: Caderno em Estudo */}
         <div className="rounded-xl border border-border/80 bg-background-elevated/40 p-3 flex flex-col justify-between">
           <div className="flex items-center gap-2 mb-2">
             <BookOpen className="h-3.5 w-3.5 text-primary-light" />
@@ -580,14 +595,13 @@ export function StudyTimer({
         </div>
       </div>
 
-      {/* Display Central do Timer (LED 7-Segmentos Laranja com Fundo Preto) */}
+      {/* Display do Timer (Sete Segmentos) */}
       <div className="mt-5 rounded-2xl border border-border/80 bg-black p-4 sm:p-5 flex items-center justify-center shadow-[inset_0_2px_15px_rgba(0,0,0,0.9)]">
         <SevenSegmentTimer value={formatTime(timeLeft)} />
       </div>
 
-      {/* Ações Primárias (Contagem Regressiva Estrita) */}
+      {/* Controles de Ação */}
       <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        {/* 1. Iniciar / Pausar Cronômetro */}
         <button
           onClick={handleToggleTimer}
           disabled={!hasSubjects}
@@ -610,7 +624,6 @@ export function StudyTimer({
           )}
         </button>
 
-        {/* 2. Reiniciar Cronômetro */}
         <button
           onClick={handleRestartTimer}
           disabled={!hasSubjects}
@@ -621,7 +634,7 @@ export function StudyTimer({
         </button>
       </div>
 
-      {/* 3. Painel de Horas Estudadas da Disciplina (Dia, Semana, Mês, Total) */}
+      {/* Painel de Horas Estudadas */}
       {currentSubject && (
         <div className="mt-4 pt-3.5 border-t border-border/60">
           <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
