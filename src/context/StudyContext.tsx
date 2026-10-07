@@ -431,6 +431,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [catalogSubjects, setCatalogSubjects] = useState<CatalogSubject[]>(INITIAL_CATALOG_SUBJECTS);
   const [catalogNotebooks, setCatalogNotebooks] = useState<NotebookItem[]>(INITIAL_NOTEBOOKS);
   const [cycles, setCycles] = useState<StudyCycleConfig[]>(INITIAL_CYCLES_STATE);
+  const cyclesRef = useRef<StudyCycleConfig[]>(cycles);
+  cyclesRef.current = cycles;
   const [activeStudyCycleNumber, setActiveStudyCycleNumberState] = useState<number>(1);
   const [soundEnabled, setSoundEnabledState] = useState<boolean>(true);
   const [questionRecords, setQuestionRecords] = useState<QuestionRecord[]>([]);
@@ -975,29 +977,32 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     setIsHydrated(true);
   }, []);
 
-  // Revalidação em tempo real ao focar a aba ou retornar da tela de bloqueio (Cross-Device Sync)
+  // Revalidação em tempo real segura ao retornar de segundo plano prolongado (Cross-Device Sync)
   useEffect(() => {
     if (!userId) return;
 
-    let lastSync = Date.now();
-    const handleRevalidate = () => {
-      // Throttle de 3 segundos para evitar queries excessivas
-      if (Date.now() - lastSync > 3000) {
-        lastSync = Date.now();
-        loadUserDataFromSupabase(userId);
-      }
-    };
-
-    window.addEventListener('focus', handleRevalidate);
+    let hiddenAt: number | null = null;
     const onVisChange = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+        return;
+      }
       if (document.visibilityState === 'visible') {
-        handleRevalidate();
+        let isTimerRunning = false;
+        try {
+          isTimerRunning = !!localStorage.getItem('cronos_running_session');
+        } catch {}
+
+        // Só recarrega se ficou fora por mais de 60s e NÃO há cronômetro ativo rodando
+        if (hiddenAt && Date.now() - hiddenAt > 60000 && !isTimerRunning) {
+          loadUserDataFromSupabase(userId);
+        }
+        hiddenAt = null;
       }
     };
-    document.addEventListener('visibilitychange', onVisChange);
 
+    document.addEventListener('visibilitychange', onVisChange);
     return () => {
-      window.removeEventListener('focus', handleRevalidate);
       document.removeEventListener('visibilitychange', onVisChange);
     };
   }, [userId, loadUserDataFromSupabase]);
@@ -1713,57 +1718,54 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     minutes: number,
     notebookCode?: string
   ) => {
-    // Calcula com precisão o tempo anterior a partir do estado atual (nunca zerado!)
-    const targetCycle = cycles.find((c) => c.cycle_number === cycleNumber);
-    const targetSub = targetCycle?.subjects.find((s) => s.id === subjectId);
-    const currentStudied = targetSub?.studied_minutes || 0;
-    const newStudied = currentStudied + minutes;
-    const blockMins = targetSub?.block_minutes || 15;
-    const blockIdx = Math.floor(currentStudied / blockMins);
+    let updatedSub: CycleSubjectItem | undefined;
+    let targetCycle: StudyCycleConfig | undefined;
 
-    let updatedAssignments: string[] = [];
-    let subCode = targetSub?.code || (targetSub ? resolveSubjectCode(targetSub.name) : '');
-    let isRevision = Boolean(targetSub?.is_revision);
+    const nextCycles = cyclesRef.current.map((c) => {
+      if (c.cycle_number !== cycleNumber) return c;
+      targetCycle = c;
+      return {
+        ...c,
+        subjects: c.subjects.map((sub) => {
+          if (sub.id !== subjectId) return sub;
+          const currentStudied = sub.studied_minutes || 0;
+          const blockMins = sub.block_minutes || 15;
+          const blockIdx = Math.floor(currentStudied / blockMins);
 
-    setCycles((prev) =>
-      prev.map((c) => {
-        if (c.cycle_number !== cycleNumber) return c;
-        return {
-          ...c,
-          subjects: c.subjects.map((sub) => {
-            if (sub.id !== subjectId) return sub;
-            const currentAssignments = [...(sub.assigned_notebooks || [])];
-            if (notebookCode) {
-              currentAssignments[blockIdx] = notebookCode;
-            }
-            updatedAssignments = currentAssignments;
-            subCode = sub.code || resolveSubjectCode(sub.name);
-            isRevision = Boolean(sub.is_revision);
-            return {
-              ...sub,
-              studied_minutes: (sub.studied_minutes || 0) + minutes,
-              assigned_notebooks: currentAssignments,
-            };
-          }),
-        };
-      })
-    );
+          const currentAssignments = [...(sub.assigned_notebooks || [])];
+          if (notebookCode) {
+            currentAssignments[blockIdx] = notebookCode;
+          }
+
+          updatedSub = {
+            ...sub,
+            studied_minutes: currentStudied + minutes,
+            assigned_notebooks: currentAssignments,
+          };
+          return updatedSub;
+        }),
+      };
+    });
+
+    cyclesRef.current = nextCycles;
+    setCycles(nextCycles);
 
     // Persistência em nuvem (Supabase)
-    if (userId && isUUID(subjectId)) {
+    if (updatedSub && userId && isUUID(subjectId)) {
+      const subCode = updatedSub.code || resolveSubjectCode(updatedSub.name);
       const meta = {
         code: subCode,
-        assigned_notebooks: updatedAssignments,
-        selected_notebook_ids: targetSub?.selected_notebook_ids,
-        is_revision: isRevision,
-        block_minutes: blockMins,
+        assigned_notebooks: updatedSub.assigned_notebooks,
+        selected_notebook_ids: updatedSub.selected_notebook_ids,
+        is_revision: Boolean(updatedSub.is_revision),
+        block_minutes: updatedSub.block_minutes || 15,
         last_studied: notebookCode,
       };
 
       supabase
         .from('cycle_subjects')
         .update({
-          studied_minutes: newStudied,
+          studied_minutes: updatedSub.studied_minutes,
           notes: JSON.stringify(meta),
         })
         .eq('id', subjectId)
@@ -1771,7 +1773,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           if (error) console.error('Erro ao persistir studied_minutes no Supabase:', error);
         });
 
-      const activeC = targetCycle || cycles.find((c) => c.cycle_number === cycleNumber);
+      const activeC = targetCycle || cyclesRef.current.find((c) => c.cycle_number === cycleNumber);
       const nowIso = new Date().toISOString();
       const newSessionItem: StudySessionItem = {
         id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `sess-${Date.now()}`,
@@ -3363,45 +3365,37 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     blockIndex: number,
     notebookCode: string
   ) => {
-    let updatedAssignments: string[] = [];
-    let subCode = '';
-    let isRevision = false;
-    let blockMinutes = 15;
+    let updatedSub: CycleSubjectItem | undefined;
 
-    setCycles((prev) =>
-      prev.map((c) => {
-        if (c.cycle_number !== cycleNumber) return c;
-        return {
-          ...c,
-          subjects: c.subjects.map((sub) => {
-            if (sub.id !== subjectId) return sub;
-            const currentAssignments = [...(sub.assigned_notebooks || [])];
-            currentAssignments[blockIndex] = notebookCode;
-            updatedAssignments = currentAssignments;
-            subCode = sub.code || resolveSubjectCode(sub.name);
-            isRevision = Boolean(sub.is_revision);
-            blockMinutes = sub.block_minutes || 15;
-            return {
-              ...sub,
-              assigned_notebooks: currentAssignments,
-            };
-          }),
-        };
-      })
-    );
+    const nextCycles = cyclesRef.current.map((c) => {
+      if (c.cycle_number !== cycleNumber) return c;
+      return {
+        ...c,
+        subjects: c.subjects.map((sub) => {
+          if (sub.id !== subjectId) return sub;
+          const currentAssignments = [...(sub.assigned_notebooks || [])];
+          currentAssignments[blockIndex] = notebookCode;
+          updatedSub = {
+            ...sub,
+            assigned_notebooks: currentAssignments,
+          };
+          return updatedSub;
+        }),
+      };
+    });
+
+    cyclesRef.current = nextCycles;
+    setCycles(nextCycles);
 
     // Persistência em nuvem (Supabase) via notes JSON
-    if (userId && isUUID(subjectId)) {
-      const targetSub = cycles
-        .find((c) => c.cycle_number === cycleNumber)
-        ?.subjects.find((s) => s.id === subjectId);
-
+    if (updatedSub && userId && isUUID(subjectId)) {
+      const subCode = updatedSub.code || resolveSubjectCode(updatedSub.name);
       const meta = {
         code: subCode,
-        assigned_notebooks: updatedAssignments,
-        selected_notebook_ids: targetSub?.selected_notebook_ids,
-        is_revision: isRevision,
-        block_minutes: blockMinutes,
+        assigned_notebooks: updatedSub.assigned_notebooks,
+        selected_notebook_ids: updatedSub.selected_notebook_ids,
+        is_revision: Boolean(updatedSub.is_revision),
+        block_minutes: updatedSub.block_minutes || 15,
         last_studied: notebookCode,
       };
       supabase

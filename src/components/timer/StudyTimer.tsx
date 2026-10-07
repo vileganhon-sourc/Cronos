@@ -186,6 +186,7 @@ export function StudyTimer({
 
   const targetEndTimeRef = useRef<number | null>(null);
   const isProcessingRef = useRef<boolean>(false);
+  const lastCompletedKeyRef = useRef<string | null>(null);
 
   // Recupera sessão ativa de localStorage na montagem ou sincroniza
   useEffect(() => {
@@ -305,6 +306,10 @@ export function StudyTimer({
       const remaining = Math.max(0, Math.ceil((targetEndTimeRef.current - now) / 1000));
 
       if (remaining <= 0) {
+        const sessionKey = `${currentSubject?.id}_${targetEndTimeRef.current}`;
+        if (lastCompletedKeyRef.current === sessionKey) return;
+        lastCompletedKeyRef.current = sessionKey;
+
         targetEndTimeRef.current = null;
         setTimeLeft(0);
         const totalSecs = (currentSubject?.block_minutes || 15) * 60;
@@ -316,6 +321,7 @@ export function StudyTimer({
 
     // Web Worker para manter ticks ativos em segundo plano no celular
     let worker: Worker | null = null;
+    let workerUrl: string | null = null;
     let interval: NodeJS.Timeout | null = null;
 
     try {
@@ -334,7 +340,7 @@ export function StudyTimer({
         ],
         { type: 'application/javascript' }
       );
-      const workerUrl = URL.createObjectURL(workerBlob);
+      workerUrl = URL.createObjectURL(workerBlob);
       worker = new Worker(workerUrl);
       worker.onmessage = () => {
         checkElapsed();
@@ -380,6 +386,9 @@ export function StudyTimer({
       if (worker) {
         worker.postMessage('stop');
         worker.terminate();
+      }
+      if (workerUrl) {
+        URL.revokeObjectURL(workerUrl);
       }
       if (interval) {
         clearInterval(interval);
