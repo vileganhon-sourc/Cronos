@@ -181,7 +181,8 @@ export default function Home() {
   const handleCompleteBlock = (
     durationSeconds: number,
     blocksCount: number,
-    mode: 'countdown' | 'stopwatch'
+    mode: 'countdown' | 'stopwatch',
+    timerNotebookCode?: string
   ) => {
     if (!currentSubject || !activeCycle) return;
 
@@ -191,7 +192,7 @@ export default function Home() {
     const isSubjectCompleted = newRoundStudied >= currentSubject.allocated_minutes;
     const isExtra = currentRoundStudied >= currentSubject.allocated_minutes;
 
-    const targetCode = currentNotebookCode || (currentNotebook ? `CA${String(currentNotebook.display_order).padStart(2, '0')}` : undefined);
+    const targetCode = timerNotebookCode || currentNotebookCode || (currentNotebook ? `CA${String(currentNotebook.display_order).padStart(2, '0')}` : undefined);
     const targetTitle = currentNotebook
       ? (currentNotebook.name.split(' - ').slice(2).join(' - ') || currentNotebook.topics || currentNotebook.name)
       : undefined;

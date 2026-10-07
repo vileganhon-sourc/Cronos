@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Play, Pause, RotateCcw, Clock, BookOpen } from 'lucide-react';
+import { Play, Pause, RotateCcw, Clock, BookOpen, CheckCircle } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 import { soundEffects, triggerVibration, requestNotificationPermission, sendTimerNotification } from '@/lib/audio';
 import { useStudyContext, resolveSubjectCode } from '@/context/StudyContext';
@@ -17,7 +17,8 @@ interface StudyTimerProps {
   onCompleteBlock: (
     durationSeconds: number,
     blocksCount: number,
-    mode: 'countdown' | 'stopwatch'
+    mode: 'countdown' | 'stopwatch',
+    notebookCode?: string
   ) => void;
   soundEnabled: boolean;
 }
@@ -41,7 +42,9 @@ export function StudyTimer({
   } = useStudyContext();
 
   const blockMinutes = currentSubject?.block_minutes || 15;
-  const [timeLeft, setTimeLeft] = useState<number>(blockMinutes * 60);
+  const totalBlockSeconds = blockMinutes * 60;
+
+  const [timeLeft, setTimeLeft] = useState<number>(totalBlockSeconds);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [internalNotebookId, setInternalNotebookId] = useState<string>('');
 
@@ -49,6 +52,7 @@ export function StudyTimer({
   const isProcessingRef = useRef<boolean>(false);
   const lastCompletedKeyRef = useRef<string | null>(null);
   const wakeLockRef = useRef<any>(null);
+  const prevSubjectIdForResetRef = useRef<string | null>(null);
 
   const subjectStats = useMemo(() => {
     if (!currentSubject) {
@@ -60,7 +64,6 @@ export function StudyTimer({
 
   const activeNotebookId = (propNotebookId && propNotebookId.trim() !== '') ? propNotebookId : internalNotebookId;
 
-  // Filtrar cadernos da matéria atualmente selecionada
   const subjectNotebooks = useMemo(() => {
     if (!currentSubject) return [];
     const code = (
@@ -90,7 +93,6 @@ export function StudyTimer({
   const prevSubjectIdRef = useRef<string | null>(null);
   const prevBlockIdxRef = useRef<number | null>(null);
 
-  // Sincroniza caderno com o bloco ativo
   useEffect(() => {
     if (!currentSubject || subjectNotebooks.length === 0) {
       setInternalNotebookId('');
@@ -172,7 +174,7 @@ export function StudyTimer({
 
   const hasSubjects = Boolean(currentSubject && allSubjects.length > 0);
 
-  // Concluir bloco e avançar exatamente 1 bloco
+  // Conclui e persiste o bloco
   const handleComplete = useCallback((explicitStudiedSeconds?: number) => {
     if (!hasSubjects || !currentSubject) return;
     if (isProcessingRef.current) return;
@@ -189,7 +191,7 @@ export function StudyTimer({
     const totalSeconds = (currentSubject?.block_minutes || 15) * 60;
     const studiedSeconds = explicitStudiedSeconds !== undefined
       ? Math.max(1, Math.min(totalSeconds, explicitStudiedSeconds))
-      : totalSeconds;
+      : Math.max(1, totalSeconds - timeLeft);
 
     const minutesStudied = Math.max(1, Math.round(studiedSeconds / 60));
     const roundMinutes = currentSubject.studied_minutes || 0;
@@ -203,39 +205,42 @@ export function StudyTimer({
 
     const activeNotebookCode = activeNb
       ? (activeNb.name.match(/\b(CA\d+)\b/i)?.[1]?.toUpperCase() || `CA${String(activeNb.display_order).padStart(2, '0')}`)
-      : '';
+      : undefined;
 
     sendTimerNotification(
       '⏰ Bloco Finalizado!',
       `${currentSubject.name}${activeNotebookCode ? ` • Caderno ${activeNotebookCode}` : ''} (+${minutesStudied}m contabilizados)`
     );
 
-    // CORREÇÃO: Registra a quantidade de blocos concluídos nesta sessão (sempre 1 no modo regressivo)
+    // Registra estritamente 1 bloco concluído passando o código exato do caderno
     const blocksCount = Math.max(1, Math.round(studiedSeconds / totalSeconds));
-    onCompleteBlock(studiedSeconds, blocksCount, 'countdown');
+    onCompleteBlock(studiedSeconds, blocksCount, 'countdown', activeNotebookCode);
 
-    // Reseta o display para o próximo bloco nominal
+    // Reinicia mostrador para o próximo bloco
     setTimeLeft(totalSeconds);
 
     setTimeout(() => {
       isProcessingRef.current = false;
     }, 600);
-  }, [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, activeNb]);
+  }, [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, activeNb, timeLeft]);
 
   const handleCompleteRef = useRef(handleComplete);
   handleCompleteRef.current = handleComplete;
 
-  // Atualiza tempo padrão caso a matéria mude
+  // Só reinicia o cronómetro se a disciplina mudar ativamente (evita apagar sessões no reload)
   useEffect(() => {
-    setIsRunning(false);
-    targetEndTimeRef.current = null;
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.removeItem('cronos_running_session');
-      } catch {}
+    if (prevSubjectIdForResetRef.current && prevSubjectIdForResetRef.current !== currentSubject?.id) {
+      setIsRunning(false);
+      targetEndTimeRef.current = null;
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.removeItem('cronos_running_session');
+        } catch {}
+      }
+      const mins = currentSubject?.block_minutes || 15;
+      setTimeLeft(mins * 60);
     }
-    const mins = currentSubject?.block_minutes || 15;
-    setTimeLeft(mins * 60);
+    prevSubjectIdForResetRef.current = currentSubject?.id || null;
   }, [currentSubject?.id, currentSubject?.block_minutes]);
 
   // Recupera sessão ativa de localStorage na montagem
@@ -252,7 +257,6 @@ export function StudyTimer({
             setTimeLeft(Math.max(1, Math.ceil((session.targetEndTime - now) / 1000)));
             setIsRunning(true);
           } else {
-            // CORREÇÃO: O bloco finalizou enquanto o navegador estava suspenso. Computa a conclusão do bloco.
             localStorage.removeItem('cronos_running_session');
             targetEndTimeRef.current = null;
             const totalSeconds = (currentSubject.block_minutes || 15) * 60;
@@ -263,7 +267,7 @@ export function StudyTimer({
     } catch {}
   }, [currentSubject?.id]);
 
-  // Gerenciamento seguro da Screen Wake Lock API
+  // Gestão da Screen Wake Lock API
   const requestWakeLock = useCallback(async () => {
     if (typeof navigator !== 'undefined' && 'wakeLock' in navigator && isRunning) {
       try {
@@ -294,15 +298,9 @@ export function StudyTimer({
     };
   }, [isRunning, requestWakeLock, releaseWakeLock]);
 
-  // Loop de contagem e verificação com timestamp de hardware
+  // Loop de contagem e verificação
   useEffect(() => {
     if (!isRunning || !hasSubjects || !currentSubject) {
-      targetEndTimeRef.current = null;
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.removeItem('cronos_running_session');
-        } catch {}
-      }
       return;
     }
 
@@ -373,7 +371,6 @@ export function StudyTimer({
       interval = setInterval(checkElapsed, 500);
     }
 
-    // Ao desbloquear o celular ou focar a aba, sincroniza e readquire o Wake Lock
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         checkElapsed();
@@ -407,7 +404,6 @@ export function StudyTimer({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('focus', onWindowFocus);
     };
-  // CORREÇÃO: Dependências estáveis para não desmontar o timer em atualizações internas de estatísticas
   }, [isRunning, hasSubjects, currentSubject?.id, currentSubject?.block_minutes, requestWakeLock]);
 
   // Alterna Iniciar / Pausar
@@ -426,7 +422,6 @@ export function StudyTimer({
       soundEffects.init();
       requestNotificationPermission();
 
-      // CORREÇÃO: Se o timer estiver zerado, reinicia com a duração nominal do bloco
       const totalSecs = (currentSubject?.block_minutes || 15) * 60;
       const initialSeconds = timeLeft > 0 ? timeLeft : totalSecs;
 
@@ -439,7 +434,15 @@ export function StudyTimer({
     }
   };
 
-  // Reiniciar Cronômetro
+  // Conclusão manual do tempo decorrido até ao momento
+  const handleManualComplete = () => {
+    if (!hasSubjects || !currentSubject) return;
+    const totalSeconds = (currentSubject.block_minutes || 15) * 60;
+    const elapsedSeconds = Math.max(1, totalSeconds - timeLeft);
+    handleComplete(elapsedSeconds);
+  };
+
+  // Reiniciar Cronómetro
   const handleRestartTimer = () => {
     if (!hasSubjects) return;
     setIsRunning(false);
@@ -460,6 +463,8 @@ export function StudyTimer({
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
+  const hasElapsed = timeLeft < totalBlockSeconds;
+
   return (
     <div className="w-full rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl transition-all">
       {/* Header do Card */}
@@ -472,7 +477,7 @@ export function StudyTimer({
         </div>
       </div>
 
-      {/* Seletor de Matéria e Caderno em Estudo */}
+      {/* Seletores */}
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="rounded-xl border border-border/80 bg-background-elevated/40 p-3 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
@@ -529,29 +534,7 @@ export function StudyTimer({
                 setInternalNotebookId(e.target.value);
                 onSelectNotebook?.(e.target.value);
               }}
-              style={{
-                color:
-                  activeNb &&
-                  (activeNb.is_completed ||
-                    (activeNb.questions_count > 0 &&
-                      (activeNb.questions_solved || 0) >= activeNb.questions_count) ||
-                    (activeNb.accuracy_percentage !== undefined && activeNb.accuracy_percentage > 0) ||
-                    Boolean(activeNb.pass_history && activeNb.pass_history.length > 0) ||
-                    learningRecords.some((r) => r.notebook_id === activeNb.id))
-                    ? '#34D399'
-                    : '#FFFFFF',
-              }}
-              className={`w-full rounded-lg border bg-background-card px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-1 truncate transition-colors ${
-                activeNb &&
-                (activeNb.is_completed ||
-                  (activeNb.questions_count > 0 &&
-                    (activeNb.questions_solved || 0) >= activeNb.questions_count) ||
-                  (activeNb.accuracy_percentage !== undefined && activeNb.accuracy_percentage > 0) ||
-                  Boolean(activeNb.pass_history && activeNb.pass_history.length > 0) ||
-                  learningRecords.some((r) => r.notebook_id === activeNb.id))
-                  ? 'text-emerald-400 border-emerald-500/50 focus:border-emerald-400 focus:ring-emerald-400'
-                  : 'text-white border-border focus:border-primary focus:ring-primary'
-              }`}
+              className="w-full rounded-lg border bg-background-card px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-1 truncate text-white border-border focus:border-primary focus:ring-primary"
             >
               {subjectNotebooks.map((nb) => {
                 const hasCode = /CA\d+/i.test(nb.name);
@@ -559,34 +542,9 @@ export function StudyTimer({
                   ? nb.name
                   : `CA${String(nb.display_order).padStart(2, '0')} - ${nb.name}`;
 
-                const solved = nb.questions_solved || 0;
-                const count = nb.questions_count || 100;
-                const latestRec = learningRecords.find((r) => r.notebook_id === nb.id);
-                const accuracy = latestRec?.accuracy_percentage ?? nb.accuracy_percentage;
-                const passNum = latestRec?.pass_number ?? nb.pass_count ?? 1;
-                const isConcluded =
-                  nb.is_completed ||
-                  (count > 0 && solved >= count) ||
-                  accuracy !== undefined ||
-                  Boolean(nb.pass_history && nb.pass_history.length > 0);
-
-                const optionLabel =
-                  accuracy !== undefined
-                    ? `${label} (${accuracy.toFixed(0)}% • ${passNum}ª Pass)`
-                    : isConcluded
-                    ? `${label} (Concluído)`
-                    : label;
-
                 return (
-                  <option
-                    key={nb.id}
-                    value={nb.id}
-                    className={`bg-background-card ${
-                      isConcluded ? 'text-emerald-400 font-medium' : 'text-slate-200'
-                    }`}
-                    style={{ color: isConcluded ? '#34D399' : '#E2E8F0' }}
-                  >
-                    {optionLabel}
+                  <option key={nb.id} value={nb.id} className="bg-background-card text-slate-200">
+                    {label}
                   </option>
                 );
               })}
@@ -595,17 +553,17 @@ export function StudyTimer({
         </div>
       </div>
 
-      {/* Display do Timer (Sete Segmentos) */}
+      {/* Display */}
       <div className="mt-5 rounded-2xl border border-border/80 bg-black p-4 sm:p-5 flex items-center justify-center shadow-[inset_0_2px_15px_rgba(0,0,0,0.9)]">
         <SevenSegmentTimer value={formatTime(timeLeft)} />
       </div>
 
-      {/* Controles de Ação */}
-      <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      {/* Ações */}
+      <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <button
           onClick={handleToggleTimer}
           disabled={!hasSubjects}
-          className={`flex items-center justify-center gap-2 rounded-xl py-3 px-3 text-xs sm:text-sm font-bold text-white shadow-lg transition active:scale-[0.98] whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none ${
+          className={`flex items-center justify-center gap-2 rounded-xl py-3 px-3 text-xs sm:text-sm font-bold text-white shadow-lg transition active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
             isRunning
               ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
               : 'bg-primary hover:bg-primary-hover shadow-primary/30'
@@ -614,27 +572,36 @@ export function StudyTimer({
           {isRunning ? (
             <>
               <Pause className="h-4 w-4 fill-current shrink-0" />
-              <span>Pausar Cronômetro</span>
+              <span>Pausar</span>
             </>
           ) : (
             <>
               <Play className="h-4 w-4 fill-current shrink-0" />
-              <span>Iniciar Cronômetro</span>
+              <span>Iniciar</span>
             </>
           )}
         </button>
 
         <button
+          onClick={handleManualComplete}
+          disabled={!hasSubjects || (!hasElapsed && !isRunning)}
+          className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 py-3 px-3 text-xs sm:text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <CheckCircle className="h-4 w-4 shrink-0" />
+          <span>Concluir Bloco</span>
+        </button>
+
+        <button
           onClick={handleRestartTimer}
           disabled={!hasSubjects}
-          className="flex items-center justify-center gap-2 rounded-xl bg-background-elevated hover:bg-background-elevated/80 border border-border py-3 px-3 text-xs sm:text-sm font-bold text-slate-200 shadow-md transition active:scale-[0.98] whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none"
+          className="flex items-center justify-center gap-2 rounded-xl bg-background-elevated hover:bg-background-elevated/80 border border-border py-3 px-3 text-xs sm:text-sm font-bold text-slate-200 shadow-md transition active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <RotateCcw className="h-4 w-4 shrink-0 text-slate-400" />
-          <span>Reiniciar Cronômetro</span>
+          <span>Reiniciar</span>
         </button>
       </div>
 
-      {/* Painel de Horas Estudadas */}
+      {/* Painel de Estatísticas */}
       {currentSubject && (
         <div className="mt-4 pt-3.5 border-t border-border/60">
           <div className="flex items-center justify-between gap-2 mb-2 px-0.5">

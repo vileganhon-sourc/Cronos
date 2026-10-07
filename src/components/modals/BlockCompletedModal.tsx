@@ -71,7 +71,7 @@ export function BlockCompletedModal({
               {isExtraBlock ? 'Bloco Bônus Concluído!' : 'Bloco Líquido Concluído!'}
             </span>
             <h2 id="block-complete-title" className="text-xl font-extrabold text-white tracking-tight">
-              Excelente trabalho, Guerreiro!
+              Excelente trabalho!
             </h2>
             <p className="text-xs text-slate-400">
               +{durationMinutes} minutos de foco puro contabilizados no seu ciclo.
