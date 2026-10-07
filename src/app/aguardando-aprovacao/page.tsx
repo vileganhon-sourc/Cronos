@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Clock, ShieldAlert, LogOut, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { APP_VERSION } from '@/lib/version';
 
 export default function AguardandoAprovacaoPage() {
   const router = useRouter();
@@ -159,7 +160,7 @@ export default function AguardandoAprovacaoPage() {
         {/* Rodapé com Copyright */}
         <div className="mt-8 text-center text-xs text-slate-500 space-y-1">
           <p>
-            &copy; 2026 <strong className="text-slate-300 font-semibold">Cronos</strong> <span className="font-mono text-primary-light text-[11px]">v1.2.20</span>
+            &copy; 2026 <strong className="text-slate-300 font-semibold">Cronos</strong> <span className="font-mono text-primary-light text-[11px]">{APP_VERSION}</span>
           </p>
           <p className="text-[11px] text-slate-400">
             Desenvolvido por <strong className="text-slate-300 font-medium">Daniel Espíndola</strong>.

@@ -20,6 +20,7 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import { useStudyContext } from '@/context/StudyContext';
 import { ResetSessionsModal } from '@/components/modals/ResetSessionsModal';
+import { APP_VERSION } from '@/lib/version';
 
 interface NavbarProps {
   soundEnabled: boolean;
@@ -273,7 +274,7 @@ export function Navbar({
 
                     <div className="mt-2 pt-2 border-t border-border/50 text-center space-y-0.5">
                       <p className="text-[10px] font-mono text-slate-400">
-                        © 2026 Cronos <span className="text-primary-light">v1.2.20</span>
+                        © 2026 Cronos <span className="text-primary-light">{APP_VERSION}</span>
                       </p>
                       <p className="text-[9px] text-slate-500">
                         Desenvolvido por <span className="text-slate-300">Daniel Espíndola</span>
