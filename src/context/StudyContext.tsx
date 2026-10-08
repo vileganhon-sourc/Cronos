@@ -1797,45 +1797,47 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       return updated;
     });
 
-    // Persistência em nuvem (Supabase)
-    if (updatedSub && userId && isUUID(subjectId)) {
-      const meta = {
-        code: subCode,
-        assigned_notebooks: updatedSub.assigned_notebooks,
-        selected_notebook_ids: updatedSub.selected_notebook_ids,
-        is_revision: Boolean(updatedSub.is_revision),
-        block_minutes: updatedSub.block_minutes || 15,
-        last_studied: notebookCode,
-      };
-
+    // Persistência em nuvem (Supabase) via RPC atômico com fallback
+    if (updatedSub && userId && isUUID(subjectId) && activeC && isUUID(activeC.id)) {
       supabase
-        .from('cycle_subjects')
-        .update({
-          studied_minutes: updatedSub.studied_minutes,
-          notes: JSON.stringify(meta),
+        .rpc('complete_study_block', {
+          p_cycle_id: activeC.id,
+          p_subject_id: subjectId,
+          p_duration_seconds: minutes * 60,
+          p_notebook_code: notebookCode || null,
         })
-        .eq('id', subjectId)
         .then(({ error }) => {
-          if (error) console.error('Erro ao persistir studied_minutes no Supabase:', error);
-        });
+          if (error) {
+            console.warn('Fallback: executando persistência direta no Supabase:', error.message);
+            const meta = {
+              code: subCode,
+              assigned_notebooks: updatedSub!.assigned_notebooks,
+              selected_notebook_ids: updatedSub!.selected_notebook_ids,
+              is_revision: Boolean(updatedSub!.is_revision),
+              block_minutes: updatedSub!.block_minutes || 15,
+              last_studied: notebookCode,
+            };
 
-      if (activeC && isUUID(activeC.id)) {
-        supabase
-          .from('study_sessions')
-          .insert({
-            user_id: userId,
-            cycle_id: activeC.id,
-            subject_id: subjectId,
-            duration_seconds: minutes * 60,
-            blocks_count: Math.max(1, Math.round(minutes / 15)),
-            mode: 'countdown',
-            notes: notebookCode || null,
-            completed_at: nowIso,
-          })
-          .then(({ error }) => {
-            if (error) console.error('Erro ao salvar sessão de estudo no Supabase:', error);
-          });
-      }
+            supabase
+              .from('cycle_subjects')
+              .update({
+                studied_minutes: updatedSub!.studied_minutes,
+                notes: JSON.stringify(meta),
+              })
+              .eq('id', subjectId);
+
+            supabase.from('study_sessions').insert({
+              user_id: userId,
+              cycle_id: activeC!.id,
+              subject_id: subjectId,
+              duration_seconds: minutes * 60,
+              blocks_count: Math.max(1, Math.round(minutes / 15)),
+              mode: 'countdown',
+              notes: notebookCode || null,
+              completed_at: nowIso,
+            });
+          }
+        });
     }
   };
 
@@ -3301,11 +3303,15 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         const targetC = cycles.find((c) => c.cycle_number === cycleNumber);
         if (targetC && isUUID(targetC.id)) {
           supabase
-            .from('cycle_subjects')
-            .update({ studied_minutes: 0 })
-            .eq('cycle_id', targetC.id)
+            .rpc('reset_cycle_round', { p_cycle_id: targetC.id })
             .then(({ error }) => {
-              if (error) console.warn('Aviso: erro ao reiniciar blocos da volta no Supabase:', error.message);
+              if (error) {
+                console.warn('Fallback: executando reset de volta diretamente no Supabase:', error.message);
+                supabase
+                  .from('cycle_subjects')
+                  .update({ studied_minutes: 0 })
+                  .eq('cycle_id', targetC.id);
+              }
             });
         }
       }
