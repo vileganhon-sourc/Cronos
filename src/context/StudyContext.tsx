@@ -575,11 +575,30 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         // Usuário possui ciclos no banco:
         const sessionMinutesMap: Record<string, number> = {};
         if (dbSessions && dbSessions.length > 0) {
-          dbSessions.forEach((sess) => {
+          const subCodeMap = new Map<string, string>();
+          (dbSubjects || []).forEach((s) => {
+            let sCode = s.code;
+            if (!sCode && s.notes) {
+              try {
+                const meta = JSON.parse(s.notes);
+                if (meta?.code) sCode = meta.code;
+              } catch {}
+            }
+            if (!sCode) {
+              sCode = resolveSubjectCode(s.name, s.display_order);
+            }
+            subCodeMap.set(s.id, sCode);
+          });
+
+          const mappedSessions: StudySessionItem[] = dbSessions.map((sess) => {
             const mins = Math.round((sess.duration_seconds || 0) / 60);
             sessionMinutesMap[sess.subject_id] = (sessionMinutesMap[sess.subject_id] || 0) + mins;
+            return {
+              ...sess,
+              subject_code: subCodeMap.get(sess.subject_id),
+            } as StudySessionItem;
           });
-          const mappedSessions = dbSessions as StudySessionItem[];
+
           setStudySessions(mappedSessions);
           try {
             localStorage.setItem(userStorage.STUDY_SESSIONS, JSON.stringify(mappedSessions));
@@ -1750,9 +1769,36 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     cyclesRef.current = nextCycles;
     setCycles(nextCycles);
 
+    const activeC = targetCycle || cyclesRef.current.find((c) => c.cycle_number === cycleNumber);
+    const subCode = updatedSub?.code || (updatedSub?.name ? resolveSubjectCode(updatedSub.name) : undefined);
+    const nowIso = new Date().toISOString();
+
+    // Cria o item da sessão de estudo sempre
+    const newSessionItem: StudySessionItem = {
+      id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `sess-${Date.now()}`,
+      user_id: userId || undefined,
+      cycle_id: activeC?.id,
+      subject_id: subjectId,
+      subject_code: subCode,
+      duration_seconds: minutes * 60,
+      completed_at: nowIso,
+      mode: 'countdown',
+      notes: notebookCode || null,
+    };
+
+    // Atualiza o estado de sessões e cache local imediatamente
+    setStudySessions((prev) => {
+      const updated = [newSessionItem, ...prev];
+      try {
+        const userStorage = getStorageKeys(userId);
+        localStorage.setItem(userStorage.STUDY_SESSIONS, JSON.stringify(updated));
+        localStorage.setItem(userStorage.CYCLES, JSON.stringify(nextCycles));
+      } catch {}
+      return updated;
+    });
+
     // Persistência em nuvem (Supabase)
     if (updatedSub && userId && isUUID(subjectId)) {
-      const subCode = updatedSub.code || resolveSubjectCode(updatedSub.name);
       const meta = {
         code: subCode,
         assigned_notebooks: updatedSub.assigned_notebooks,
@@ -1772,30 +1818,6 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         .then(({ error }) => {
           if (error) console.error('Erro ao persistir studied_minutes no Supabase:', error);
         });
-
-      const activeC = targetCycle || cyclesRef.current.find((c) => c.cycle_number === cycleNumber);
-      const nowIso = new Date().toISOString();
-      const newSessionItem: StudySessionItem = {
-        id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `sess-${Date.now()}`,
-        user_id: userId || undefined,
-        cycle_id: activeC?.id,
-        subject_id: subjectId,
-        subject_code: subCode,
-        duration_seconds: minutes * 60,
-        completed_at: nowIso,
-        mode: 'countdown',
-        notes: notebookCode || null,
-      };
-      setStudySessions((prev) => {
-        const updated = [newSessionItem, ...prev];
-        if (userId) {
-          try {
-            const userStorage = getStorageKeys(userId);
-            localStorage.setItem(userStorage.STUDY_SESSIONS, JSON.stringify(updated));
-          } catch {}
-        }
-        return updated;
-      });
 
       if (activeC && isUUID(activeC.id)) {
         supabase
@@ -3311,7 +3333,6 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       const matchedSessions = studySessions.filter((s) => {
         if (s.subject_id === subjectId) return true;
         if (sCode && s.subject_code && s.subject_code.trim().toUpperCase() === sCode) return true;
-        if (sCode && s.notes === sCode) return true;
         return false;
       });
 

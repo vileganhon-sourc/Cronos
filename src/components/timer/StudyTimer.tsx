@@ -175,54 +175,63 @@ export function StudyTimer({
   const hasSubjects = Boolean(currentSubject && allSubjects.length > 0);
 
   // Conclui e persiste o bloco
-  const handleComplete = useCallback((explicitStudiedSeconds?: number) => {
-    if (!hasSubjects || !currentSubject) return;
-    if (isProcessingRef.current) return;
-    isProcessingRef.current = true;
+  const handleComplete = useCallback(
+    (explicitStudiedSeconds?: number, targetSubParam?: CycleSubject) => {
+      const subjectToComplete = targetSubParam || currentSubject;
+      if (!hasSubjects || !subjectToComplete) return;
+      if (isProcessingRef.current) return;
+      isProcessingRef.current = true;
 
-    setIsRunning(false);
-    targetEndTimeRef.current = null;
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.removeItem('cronos_running_session');
-      } catch {}
-    }
+      setIsRunning(false);
+      targetEndTimeRef.current = null;
+      lastCompletedKeyRef.current = `${subjectToComplete.id}_${Date.now()}`;
 
-    const totalSeconds = (currentSubject?.block_minutes || 15) * 60;
-    const studiedSeconds = explicitStudiedSeconds !== undefined
-      ? Math.max(1, Math.min(totalSeconds, explicitStudiedSeconds))
-      : Math.max(1, totalSeconds - timeLeft);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.removeItem('cronos_running_session');
+        } catch {}
+      }
 
-    const minutesStudied = Math.max(1, Math.round(studiedSeconds / 60));
-    const roundMinutes = currentSubject.studied_minutes || 0;
-    const willCompleteSubject = (roundMinutes + minutesStudied) >= currentSubject.allocated_minutes;
+      const totalSeconds = (subjectToComplete.block_minutes || 15) * 60;
+      const studiedSeconds =
+        explicitStudiedSeconds !== undefined
+          ? Math.max(1, Math.min(totalSeconds, explicitStudiedSeconds))
+          : Math.max(1, totalSeconds - timeLeft);
 
-    if (soundEnabled && !willCompleteSubject) {
-      soundEffects.playBlockComplete();
-    }
+      const minutesStudied = Math.max(1, Math.round(studiedSeconds / 60));
+      const roundMinutes = subjectToComplete.studied_minutes || 0;
+      const willCompleteSubject =
+        roundMinutes + minutesStudied >= subjectToComplete.allocated_minutes;
 
-    triggerVibration([400, 200, 400, 200, 600]);
+      if (soundEnabled && !willCompleteSubject) {
+        soundEffects.playBlockComplete();
+      }
 
-    const activeNotebookCode = activeNb
-      ? (activeNb.name.match(/\b(CA\d+)\b/i)?.[1]?.toUpperCase() || `CA${String(activeNb.display_order).padStart(2, '0')}`)
-      : undefined;
+      triggerVibration([400, 200, 400, 200, 600]);
 
-    sendTimerNotification(
-      '⏰ Bloco Finalizado!',
-      `${currentSubject.name}${activeNotebookCode ? ` • Caderno ${activeNotebookCode}` : ''} (+${minutesStudied}m contabilizados)`
-    );
+      const activeNotebookCode = activeNb
+        ? activeNb.name.match(/\b(CA\d+)\b/i)?.[1]?.toUpperCase() ||
+          `CA${String(activeNb.display_order).padStart(2, '0')}`
+        : undefined;
 
-    // Registra estritamente 1 bloco concluído passando o código exato do caderno
-    const blocksCount = Math.max(1, Math.round(studiedSeconds / totalSeconds));
-    onCompleteBlock(studiedSeconds, blocksCount, 'countdown', activeNotebookCode);
+      sendTimerNotification(
+        '⏰ Bloco Finalizado!',
+        `${subjectToComplete.name}${activeNotebookCode ? ` • Caderno ${activeNotebookCode}` : ''} (+${minutesStudied}m contabilizados)`
+      );
 
-    // Reinicia mostrador para o próximo bloco
-    setTimeLeft(totalSeconds);
+      // Registra estritamente 1 bloco concluído passando o código exato do caderno
+      const blocksCount = Math.max(1, Math.round(studiedSeconds / totalSeconds));
+      onCompleteBlock(studiedSeconds, blocksCount, 'countdown', activeNotebookCode);
 
-    setTimeout(() => {
-      isProcessingRef.current = false;
-    }, 600);
-  }, [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, activeNb, timeLeft]);
+      // Reinicia mostrador para o próximo bloco da matéria
+      setTimeLeft(totalSeconds);
+
+      setTimeout(() => {
+        isProcessingRef.current = false;
+      }, 600);
+    },
+    [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, activeNb, timeLeft]
+  );
 
   const handleCompleteRef = useRef(handleComplete);
   handleCompleteRef.current = handleComplete;
@@ -243,29 +252,35 @@ export function StudyTimer({
     prevSubjectIdForResetRef.current = currentSubject?.id || null;
   }, [currentSubject?.id, currentSubject?.block_minutes]);
 
-  // Recupera sessão ativa de localStorage na montagem
+  // Recupera qualquer sessão ativa ou expirada de localStorage (Universal)
   useEffect(() => {
-    if (typeof window === 'undefined' || !currentSubject) return;
+    if (typeof window === 'undefined') return;
     try {
       const savedSessionStr = localStorage.getItem('cronos_running_session');
       if (savedSessionStr) {
         const session = JSON.parse(savedSessionStr);
-        if (session && session.subjectId === currentSubject.id && session.targetEndTime) {
-          const now = Date.now();
-          if (session.targetEndTime > now) {
-            targetEndTimeRef.current = session.targetEndTime;
-            setTimeLeft(Math.max(1, Math.ceil((session.targetEndTime - now) / 1000)));
-            setIsRunning(true);
-          } else {
-            localStorage.removeItem('cronos_running_session');
-            targetEndTimeRef.current = null;
-            const totalSeconds = (currentSubject.block_minutes || 15) * 60;
-            handleCompleteRef.current(totalSeconds);
+        if (session && session.subjectId && session.targetEndTime) {
+          const matchingSub = allSubjects.find((s) => s.id === session.subjectId);
+          if (matchingSub) {
+            const now = Date.now();
+            if (session.targetEndTime > now) {
+              if (currentSubject?.id !== matchingSub.id) {
+                onSelectSubject(matchingSub);
+              }
+              targetEndTimeRef.current = session.targetEndTime;
+              setTimeLeft(Math.max(1, Math.ceil((session.targetEndTime - now) / 1000)));
+              setIsRunning(true);
+            } else {
+              localStorage.removeItem('cronos_running_session');
+              targetEndTimeRef.current = null;
+              const totalSecs = (matchingSub.block_minutes || 15) * 60;
+              handleCompleteRef.current(totalSecs, matchingSub);
+            }
           }
         }
       }
     } catch {}
-  }, [currentSubject?.id]);
+  }, [allSubjects, currentSubject?.id, onSelectSubject]);
 
   // Gestão da Screen Wake Lock API
   const requestWakeLock = useCallback(async () => {
@@ -298,7 +313,7 @@ export function StudyTimer({
     };
   }, [isRunning, requestWakeLock, releaseWakeLock]);
 
-  // Loop de contagem e verificação
+  // Loop de contagem estável baseado em Delta de tempo real
   useEffect(() => {
     if (!isRunning || !hasSubjects || !currentSubject) {
       return;

@@ -129,7 +129,7 @@ export default function Home() {
     return (evolutionState?.notifications || []).filter((n) => !n.read);
   }, [evolutionState?.notifications]);
 
-  // Atribuição automática do caderno escolhido ao bloco em sequência da matéria
+  // Atribuição automática do caderno ao bloco atual apenas se o bloco ainda não tiver caderno definido
   useEffect(() => {
     if (!currentSubject || !activeStudyCycleNumber) return;
 
@@ -145,11 +145,12 @@ export default function Home() {
     const currentBlockIndex = completedBlocks;
     const existing = currentSubject.assigned_notebooks?.[currentBlockIndex];
 
-    if (existing !== code) {
+    if (!existing) {
       assignNotebookToBlock(activeStudyCycleNumber, currentSubject.id, currentBlockIndex, code);
     }
   }, [
-    currentSubject,
+    currentSubject?.id,
+    currentSubject?.studied_minutes,
     currentNotebook,
     activeStudyCycleNumber,
     assignNotebookToBlock,
@@ -173,8 +174,8 @@ export default function Home() {
       }
     }
 
-    // Se todas foram concluídas na volta, mantém no último ou zera
-    setCurrentPointerId(currentSubjectList[currentIndex]?.id || null);
+    // Se todas foram concluídas na volta, mantém no último ou primeiro
+    setCurrentPointerId(currentSubjectList[currentIndex]?.id || currentSubjectList[0]?.id || null);
   }, []);
 
   // Manipulador de Conclusão de Bloco (HU-05 & HU-07)
@@ -210,27 +211,31 @@ export default function Home() {
     // Atualiza estado no StudyContext e persiste com segurança no Supabase
     recordStudyTime(activeStudyCycleNumber, currentSubject.id, minutesStudied, targetCode);
 
+    // Calcula estado projetado para evitar race-condition / stale-closure
+    const updatedSubjectList = activeCycleSubjects.map((sub) =>
+      sub.id === currentSubject.id ? { ...sub, studied_minutes: newRoundStudied } : sub
+    );
+
     // Verifica se todas as matérias do ciclo atual atingiram a meta na volta atual
-    const isCycleFullyCompleted = activeCycleSubjects.every((sub) => {
-      const studiedRound = sub.id === currentSubject.id ? newRoundStudied : (sub.studied_minutes || 0);
-      return studiedRound >= sub.allocated_minutes;
-    });
+    const isCycleFullyCompleted =
+      updatedSubjectList.length > 0 &&
+      updatedSubjectList.every((sub) => (sub.studied_minutes || 0) >= sub.allocated_minutes);
 
     if (isCycleFullyCompleted && activeCycleSubjects.length > 0) {
       if (soundEnabled) {
         soundEffects.playSubjectComplete();
       }
-      // Ciclo Contínuo: Reseta os blocos para a nova volta imediatamente, sem modal de celebração
+      // Ciclo Contínuo: Reseta os blocos para a nova volta imediatamente
       resetActiveCycleBlocksForNewRound(activeStudyCycleNumber);
       if (activeCycleSubjects.length > 0) {
         setCurrentPointerId(activeCycleSubjects[0].id);
       }
-    } else {
-      if (isSubjectCompleted && soundEnabled) {
+    } else if (isSubjectCompleted) {
+      if (soundEnabled) {
         soundEffects.playSubjectComplete();
       }
-      // Avança para a próxima matéria da fila (HU-07)
-      advancePointer(currentSubject.id, activeCycleSubjects);
+      // Avança para a próxima matéria pendente da fila apenas ao concluir todos os blocos alocados
+      advancePointer(currentSubject.id, updatedSubjectList);
     }
   };
 
