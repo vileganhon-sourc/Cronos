@@ -185,6 +185,8 @@ export function StudyTimer({
   const hasSubjects = Boolean(currentSubject && allSubjects.length > 0);
 
   const targetEndTimeRef = useRef<number | null>(null);
+  const timeLeftRef = useRef(timeLeft);
+  timeLeftRef.current = timeLeft;
 
   // Concluir bloco
   const handleComplete = useCallback(() => {
@@ -193,7 +195,7 @@ export function StudyTimer({
     targetEndTimeRef.current = null;
 
     const totalSeconds = (currentSubject?.block_minutes || 15) * 60;
-    const studiedSeconds = Math.max(0, totalSeconds - timeLeft) || totalSeconds;
+    const studiedSeconds = Math.max(0, totalSeconds - timeLeftRef.current) || totalSeconds;
     const minutesStudied = Math.round(studiedSeconds / 60);
     const roundMinutes = currentSubject.studied_minutes || 0;
     const willCompleteSubject = (roundMinutes + minutesStudied) >= currentSubject.allocated_minutes;
@@ -219,7 +221,7 @@ export function StudyTimer({
 
     // Reseta para o próximo bloco
     setTimeLeft(totalSeconds);
-  }, [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, timeLeft, activeNb]);
+  }, [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, activeNb]);
 
   // Tick do cronômetro desacoplado para não recriar a cada segundo
   const handleCompleteRef = useRef(handleComplete);
@@ -234,7 +236,7 @@ export function StudyTimer({
 
     // Define o horário de término alvo se ainda não estiver definido
     if (!targetEndTimeRef.current) {
-      targetEndTimeRef.current = Date.now() + timeLeft * 1000;
+      targetEndTimeRef.current = Date.now() + timeLeftRef.current * 1000;
     }
 
     // Função de sincronização com o relógio de hardware

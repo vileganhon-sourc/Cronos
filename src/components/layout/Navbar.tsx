@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -32,7 +32,7 @@ export function Navbar({
 }: NavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const { resetStudySessions } = useStudyContext();
 
   const [userData, setUserData] = useState<{
@@ -60,7 +60,7 @@ export function Navbar({
           });
       }
     });
-  }, []);
+  }, [supabase]);
 
   const handleLogout = async () => {
     try {

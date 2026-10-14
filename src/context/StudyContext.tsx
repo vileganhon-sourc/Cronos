@@ -898,7 +898,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       console.error('Falha ao carregar dados do Supabase:', err);
     }
-  }, [supabase, isUUID]);
+  }, [supabase]);
 
   // Monitora sessão e login no Supabase
   useEffect(() => {
@@ -1016,6 +1016,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     learningRecords,
     evolutionState,
     subjectChatMessages,
+    studySessions,
     isHydrated,
     userId,
     supabase,
@@ -2822,16 +2823,22 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         };
       };
 
+      const effectiveStartDate = startDate;
+      let evaluatedInitial = false;
+      let evaluatedBiweekly = false;
+      let evaluatedMonthly = false;
+
       // 1. MARCO INICIAL (7 DIAS):
       const isInitialDue = daysElapsed >= 7 && !prev.last_initial_check;
       if (isInitialDue) {
         const sevenDaysMs = 7.5 * 24 * 3600 * 1000;
         const initialRecords = learningRecords.filter((r) => {
           const recDate = new Date(r.created_at).getTime();
-          return recDate - startDate.getTime() <= sevenDaysMs;
+          return recDate - effectiveStartDate.getTime() <= sevenDaysMs;
         });
 
         if (initialRecords.length > 0) {
+          evaluatedInitial = true;
           const stats7d = getLatestCumulativeStats(initialRecords);
           const globalAvg = stats7d.globalAvg;
 
@@ -2900,6 +2907,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         );
 
         if (biweeklyRecords.length > 0) {
+          evaluatedBiweekly = true;
           const stats15d = getLatestCumulativeStats(biweeklyRecords);
 
           catalogSubjects.forEach((sub) => {
@@ -2957,6 +2965,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         );
 
         if (monthlyRecs.length > 0) {
+          evaluatedMonthly = true;
           const stats30d = getLatestCumulativeStats(monthlyRecs);
           const globalAvg = stats30d.globalAvg;
 
@@ -2997,9 +3006,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         unlocked_subjects_count: newUnlockedSubs,
         unlocked_notebooks_per_subject: newUnlockedNbs,
-        last_initial_check: isInitialDue ? now.toISOString() : prev.last_initial_check,
-        last_biweekly_check: isBiweeklyDue ? now.toISOString() : prev.last_biweekly_check,
-        last_monthly_check: isMonthlyDue ? now.toISOString() : prev.last_monthly_check,
+        last_initial_check: evaluatedInitial ? now.toISOString() : prev.last_initial_check,
+        last_biweekly_check: evaluatedBiweekly ? now.toISOString() : prev.last_biweekly_check,
+        last_monthly_check: evaluatedMonthly ? now.toISOString() : prev.last_monthly_check,
         notifications: newNotifications,
       };
     });

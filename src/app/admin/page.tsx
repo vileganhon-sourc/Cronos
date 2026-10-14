@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
@@ -24,7 +24,7 @@ import { UserProfile } from '@/types/database';
 
 export default function AdminPage() {
   const router = useRouter();
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const { soundEnabled, toggleSound } = useStudyContext();
 
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export default function AdminPage() {
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Carrega e valida se o usuário é administrador
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -74,11 +74,11 @@ export default function AdminPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [supabase, router]);
 
   useEffect(() => {
     fetchUsers();
-  }, []);
+  }, [fetchUsers]);
 
   // Métricas
   const metrics = useMemo(() => {
