@@ -67,8 +67,8 @@ export function QuestionsModal({
       if (subjects.length > 0) {
         if (selectedSubjectId && subjects.some((s) => s.id === selectedSubjectId)) {
           setSubjectId(selectedSubjectId);
-        } else if (!subjectId || !subjects.some((s) => s.id === subjectId)) {
-          setSubjectId(subjects[0].id);
+        } else {
+          setSubjectId((prev) => (prev && subjects.some((s) => s.id === prev) ? prev : subjects[0].id));
         }
       }
       if (selectedNotebookId) {

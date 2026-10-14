@@ -149,8 +149,7 @@ export default function Home() {
       assignNotebookToBlock(activeStudyCycleNumber, currentSubject.id, currentBlockIndex, code);
     }
   }, [
-    currentSubject?.id,
-    currentSubject?.studied_minutes,
+    currentSubject,
     currentNotebook,
     activeStudyCycleNumber,
     assignNotebookToBlock,

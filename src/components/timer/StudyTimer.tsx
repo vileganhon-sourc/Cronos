@@ -53,6 +53,8 @@ export function StudyTimer({
   const lastCompletedKeyRef = useRef<string | null>(null);
   const wakeLockRef = useRef<any>(null);
   const prevSubjectIdForResetRef = useRef<string | null>(null);
+  const timeLeftRef = useRef(timeLeft);
+  timeLeftRef.current = timeLeft;
 
   const subjectStats = useMemo(() => {
     if (!currentSubject) {
@@ -196,7 +198,7 @@ export function StudyTimer({
       const studiedSeconds =
         explicitStudiedSeconds !== undefined
           ? Math.max(1, Math.min(totalSeconds, explicitStudiedSeconds))
-          : Math.max(1, totalSeconds - timeLeft);
+          : Math.max(1, totalSeconds - timeLeftRef.current);
 
       const minutesStudied = Math.max(1, Math.round(studiedSeconds / 60));
       const roundMinutes = subjectToComplete.studied_minutes || 0;
@@ -230,7 +232,7 @@ export function StudyTimer({
         isProcessingRef.current = false;
       }, 600);
     },
-    [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, activeNb, timeLeft]
+    [hasSubjects, currentSubject, onCompleteBlock, soundEnabled, activeNb]
   );
 
   const handleCompleteRef = useRef(handleComplete);
@@ -320,7 +322,7 @@ export function StudyTimer({
     }
 
     if (!targetEndTimeRef.current) {
-      targetEndTimeRef.current = Date.now() + timeLeft * 1000;
+      targetEndTimeRef.current = Date.now() + timeLeftRef.current * 1000;
     }
 
     if (typeof window !== 'undefined') {
@@ -419,7 +421,7 @@ export function StudyTimer({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('focus', onWindowFocus);
     };
-  }, [isRunning, hasSubjects, currentSubject?.id, currentSubject?.block_minutes, requestWakeLock]);
+  }, [isRunning, hasSubjects, currentSubject, requestWakeLock]);
 
   // Alterna Iniciar / Pausar
   const handleToggleTimer = () => {

@@ -39,7 +39,7 @@ export async function updateSession(request: NextRequest) {
   const isPendingPage = pathname.startsWith('/aguardando-aprovacao');
 
   // Redireciona usuários deslogados para a tela de login
-  if (!user && !isAuthPage && !isPendingPage) {
+  if (!user && !isAuthPage) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     return NextResponse.redirect(url);
@@ -55,8 +55,8 @@ export async function updateSession(request: NextRequest) {
 
     const isApproved = profile?.role === 'admin' || profile?.is_approved === true;
 
-    // Se o usuário NÃO foi aprovado pelo Admin e tenta acessar páginas do sistema
-    if (!isApproved && !isPendingPage && !isAuthPage) {
+    // Se o usuário NÃO foi aprovado pelo Admin e tenta acessar páginas do sistema ou login
+    if (!isApproved && !isPendingPage && !pathname.startsWith('/auth')) {
       const url = request.nextUrl.clone();
       url.pathname = '/aguardando-aprovacao';
       return NextResponse.redirect(url);
