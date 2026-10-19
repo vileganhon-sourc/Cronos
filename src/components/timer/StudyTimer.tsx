@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Play, Pause, RotateCcw, Clock, BookOpen, CheckCircle } from 'lucide-react';
+import { Play, Pause, RotateCcw, Clock, BookOpen, CheckCircle, Flame } from 'lucide-react';
 import { CycleSubject } from '@/types/database';
 import { soundEffects, triggerVibration, requestNotificationPermission, sendTimerNotification } from '@/lib/audio';
 import { useStudyContext, resolveSubjectCode } from '@/context/StudyContext';
@@ -39,6 +39,7 @@ export function StudyTimer({
     getSubjectStudyStats,
     evolutionState,
     learningRecords,
+    studyMode,
   } = useStudyContext();
 
   const blockMinutes = currentSubject?.block_minutes || 15;
@@ -76,7 +77,9 @@ export function StudyTimer({
       .filter((nb) => nb.subject_code.toUpperCase() === code)
       .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
 
-    const unlockedCap = evolutionState?.unlocked_notebooks_per_subject?.[code] || 5;
+    const unlockedCap = studyMode === 'pos_edital'
+      ? 30
+      : (evolutionState?.unlocked_notebooks_per_subject?.[code] || 5);
 
     if (
       Array.isArray(currentSubject.selected_notebook_ids) &&
@@ -90,7 +93,7 @@ export function StudyTimer({
     }
 
     return nbs.slice(0, unlockedCap);
-  }, [catalogNotebooks, currentSubject, evolutionState?.unlocked_notebooks_per_subject]);
+  }, [catalogNotebooks, currentSubject, evolutionState?.unlocked_notebooks_per_subject, studyMode]);
 
   const prevSubjectIdRef = useRef<string | null>(null);
   const prevBlockIdxRef = useRef<number | null>(null);
@@ -484,17 +487,61 @@ export function StudyTimer({
 
   return (
     <div className="w-full rounded-2xl border border-border bg-background-card p-5 sm:p-6 shadow-xl transition-all">
-      {/* Header do Card */}
-      <div className="flex items-center justify-between border-b border-border/60 pb-4">
-        <div className="flex items-center gap-2">
-          <Clock className="h-5 w-5 text-primary-light" />
-          <h2 className="text-sm sm:text-base font-semibold tracking-wide text-slate-100">
-            Cronômetro
-          </h2>
+      {/* Header do Card com Status do Modo */}
+      <div className="border-b border-border/60 pb-3.5 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Clock className="h-5 w-5 text-primary-light" />
+            <h2 className="text-sm sm:text-base font-semibold tracking-wide text-slate-100">
+              Cronômetro
+            </h2>
+          </div>
+          {studyMode === 'pos_edital' ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 shadow-[0_0_10px_rgba(245,158,11,0.2)]">
+              <Flame className="h-3.5 w-3.5 text-orange-400" />
+              <span>Modo Pós-Edital</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-slate-400 bg-background-elevated border border-border">
+              <span>Modo Evolução</span>
+            </span>
+          )}
         </div>
+
+        {/* Card Dinâmico de Reta Final no Cronômetro */}
+        {studyMode === 'pos_edital' && (
+          <div className="flex items-center justify-between rounded-xl border border-orange-500/30 bg-gradient-to-r from-orange-500/15 via-orange-500/5 to-transparent px-3 py-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-bold text-orange-300 truncate">
+                🎯 {evolutionState?.exam_target_name || 'Concurso Alvo'}
+              </span>
+            </div>
+            {evolutionState?.exam_date ? (
+              <span className="text-[10px] font-black px-2 py-0.5 rounded bg-orange-500/25 text-orange-200 border border-orange-500/40 shrink-0">
+                {(() => {
+                  const target = new Date(evolutionState.exam_date);
+                  target.setHours(0, 0, 0, 0);
+                  const now = new Date();
+                  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                  const diff = Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+                  if (diff < 0) return 'Prova Realizada';
+                  if (diff === 0) return 'É hoje!';
+                  return `${diff} dias p/ prova`;
+                })()}
+              </span>
+            ) : (
+              <a
+                href="/controle-aprendizado"
+                className="text-[10px] font-bold text-amber-400 hover:underline shrink-0"
+              >
+                Definir data
+              </a>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Seletores */}
+      {/* Seletores Mobile-Friendly (Touch Target >= 44px) */}
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="rounded-xl border border-border/80 bg-background-elevated/40 p-3 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
@@ -515,7 +562,7 @@ export function StudyTimer({
           </div>
 
           {allSubjects.length === 0 ? (
-            <span className="text-xs text-amber-400">Nenhuma matéria no ciclo</span>
+            <span className="text-xs text-amber-400 py-2">Nenhuma matéria no ciclo</span>
           ) : (
             <select
               value={currentSubject?.id || ''}
@@ -523,7 +570,7 @@ export function StudyTimer({
                 const found = allSubjects.find((s) => s.id === e.target.value);
                 if (found) onSelectSubject(found);
               }}
-              className="w-full rounded-lg border border-border bg-background-card px-3 py-2 text-xs font-semibold text-white focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full rounded-xl border border-border bg-background-card px-3 py-2.5 min-h-[44px] text-xs sm:text-sm font-semibold text-white focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition"
             >
               {allSubjects.map((s) => (
                 <option key={s.id} value={s.id} className="bg-background-card text-white">
@@ -535,11 +582,22 @@ export function StudyTimer({
         </div>
 
         <div className="rounded-xl border border-border/80 bg-background-elevated/40 p-3 flex flex-col justify-between">
-          <div className="flex items-center gap-2 mb-2">
-            <BookOpen className="h-3.5 w-3.5 text-primary-light" />
-            <span className="text-[11px] font-semibold text-slate-400">
-              Caderno em estudo
-            </span>
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-3.5 w-3.5 text-primary-light" />
+              <span className="text-[11px] font-semibold text-slate-400">
+                Caderno em estudo
+              </span>
+            </div>
+            {studyMode === 'pos_edital' ? (
+              <span className="text-[10px] font-bold text-orange-400 bg-orange-500/10 px-1.5 py-0.5 rounded border border-orange-500/30">
+                30 liberados
+              </span>
+            ) : (
+              <span className="text-[10px] font-mono text-slate-400">
+                {subjectNotebooks.length}/30 cad
+              </span>
+            )}
           </div>
 
           {subjectNotebooks.length === 0 ? (
@@ -551,7 +609,7 @@ export function StudyTimer({
                 setInternalNotebookId(e.target.value);
                 onSelectNotebook?.(e.target.value);
               }}
-              className="w-full rounded-lg border bg-background-card px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-1 truncate text-white border-border focus:border-primary focus:ring-primary"
+              className="w-full rounded-xl border bg-background-card px-3 py-2.5 min-h-[44px] text-xs sm:text-sm font-semibold focus:outline-none focus:ring-1 truncate text-white border-border focus:border-primary focus:ring-primary transition"
             >
               {subjectNotebooks.map((nb) => {
                 const hasCode = /CA\d+/i.test(nb.name);
@@ -570,17 +628,18 @@ export function StudyTimer({
         </div>
       </div>
 
-      {/* Display */}
+      {/* Display do Cronômetro */}
       <div className="mt-5 rounded-2xl border border-border/80 bg-black p-4 sm:p-5 flex items-center justify-center shadow-[inset_0_2px_15px_rgba(0,0,0,0.9)]">
         <SevenSegmentTimer value={formatTime(timeLeft)} />
       </div>
 
-      {/* Ações */}
-      <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      {/* Ações Mobile-First (Thumb Zone Otimizada) */}
+      <div className="mt-5 grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5">
+        {/* Botão Hero Principal: Linha inteira no mobile (col-span-2) e 1 coluna no desktop */}
         <button
           onClick={handleToggleTimer}
           disabled={!hasSubjects}
-          className={`flex items-center justify-center gap-2 rounded-xl py-3 px-3 text-xs sm:text-sm font-bold text-white shadow-lg transition active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
+          className={`col-span-2 sm:col-span-1 flex items-center justify-center gap-2 rounded-xl py-3.5 sm:py-3 px-4 text-sm font-bold text-white shadow-lg transition active:scale-[0.98] min-h-[48px] disabled:opacity-40 disabled:cursor-not-allowed ${
             isRunning
               ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
               : 'bg-primary hover:bg-primary-hover shadow-primary/30'
@@ -594,31 +653,33 @@ export function StudyTimer({
           ) : (
             <>
               <Play className="h-4 w-4 fill-current shrink-0" />
-              <span>Iniciar</span>
+              <span>Iniciar Bloco</span>
             </>
           )}
         </button>
 
+        {/* Botão Secundário: Concluir Bloco */}
         <button
           onClick={handleManualComplete}
           disabled={!hasSubjects || (!hasElapsed && !isRunning)}
-          className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 py-3 px-3 text-xs sm:text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+          className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 py-3 px-2 sm:px-3 text-xs sm:text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition active:scale-[0.98] min-h-[44px] disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <CheckCircle className="h-4 w-4 shrink-0" />
-          <span>Concluir Bloco</span>
+          <span>Concluir</span>
         </button>
 
+        {/* Botão Secundário: Reiniciar */}
         <button
           onClick={handleRestartTimer}
           disabled={!hasSubjects}
-          className="flex items-center justify-center gap-2 rounded-xl bg-background-elevated hover:bg-background-elevated/80 border border-border py-3 px-3 text-xs sm:text-sm font-bold text-slate-200 shadow-md transition active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+          className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-background-elevated hover:bg-background-elevated/80 border border-border py-3 px-2 sm:px-3 text-xs sm:text-sm font-bold text-slate-200 shadow-md transition active:scale-[0.98] min-h-[44px] disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <RotateCcw className="h-4 w-4 shrink-0 text-slate-400" />
           <span>Reiniciar</span>
         </button>
       </div>
 
-      {/* Painel de Estatísticas */}
+      {/* Painel de Estatísticas Otimizado para Mobile */}
       {currentSubject && (
         <div className="mt-4 pt-3.5 border-t border-border/60">
           <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
@@ -628,28 +689,28 @@ export function StudyTimer({
             </span>
           </div>
 
-          <div className="grid grid-cols-4 gap-2">
-            <div className="flex flex-col items-center justify-center rounded-xl bg-background/50 border border-border/70 py-2 px-1">
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+            <div className="flex flex-col items-center justify-center rounded-xl bg-background/50 border border-border/70 py-2 px-1 text-center min-w-0">
               <span className="text-[10px] text-slate-400 font-medium">Hoje</span>
-              <span className="text-xs sm:text-sm font-bold font-mono text-emerald-400">
+              <span className="text-xs sm:text-sm font-bold font-mono text-emerald-400 truncate w-full">
                 {formatMinutesFriendly(subjectStats.todayMinutes)}
               </span>
             </div>
-            <div className="flex flex-col items-center justify-center rounded-xl bg-background/50 border border-border/70 py-2 px-1">
+            <div className="flex flex-col items-center justify-center rounded-xl bg-background/50 border border-border/70 py-2 px-1 text-center min-w-0">
               <span className="text-[10px] text-slate-400 font-medium">Semana</span>
-              <span className="text-xs sm:text-sm font-bold font-mono text-primary-light">
+              <span className="text-xs sm:text-sm font-bold font-mono text-primary-light truncate w-full">
                 {formatMinutesFriendly(subjectStats.weekMinutes)}
               </span>
             </div>
-            <div className="flex flex-col items-center justify-center rounded-xl bg-background/50 border border-border/70 py-2 px-1">
+            <div className="flex flex-col items-center justify-center rounded-xl bg-background/50 border border-border/70 py-2 px-1 text-center min-w-0">
               <span className="text-[10px] text-slate-400 font-medium">Mês</span>
-              <span className="text-xs sm:text-sm font-bold font-mono text-slate-200">
+              <span className="text-xs sm:text-sm font-bold font-mono text-slate-200 truncate w-full">
                 {formatMinutesFriendly(subjectStats.monthMinutes)}
               </span>
             </div>
-            <div className="flex flex-col items-center justify-center rounded-xl bg-background/50 border border-border/70 py-2 px-1">
+            <div className="flex flex-col items-center justify-center rounded-xl bg-background/50 border border-border/70 py-2 px-1 text-center min-w-0">
               <span className="text-[10px] text-slate-400 font-medium">Total</span>
-              <span className="text-xs sm:text-sm font-bold font-mono text-amber-300">
+              <span className="text-xs sm:text-sm font-bold font-mono text-amber-300 truncate w-full">
                 {formatMinutesFriendly(subjectStats.totalMinutes)}
               </span>
             </div>

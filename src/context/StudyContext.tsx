@@ -346,6 +346,8 @@ interface StudyContextType {
   confirmTecAction: (messageId: string) => void;
   // Geração do Ciclo Inicial (Método do Ciclo Contínuo)
   generateInitialContinuousCycle: (chosenSubjectCodes: string[]) => Promise<void>;
+  // Geração do Ciclo Pós-Edital Completo (Todas as Matérias e Cadernos)
+  generatePostEditalFullCycle: (targetExamName?: string) => Promise<void>;
   // Sessões e Estatísticas de Horas Estudadas (Dia, Semana, Mês, Total)
   studySessions: StudySessionItem[];
   getSubjectStudyStats: (subjectId: string, subjectCode?: string) => {
@@ -2877,6 +2879,144 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     [catalogSubjects, catalogNotebooks, userId, isUUID, supabase, syncChatMessageToSupabase]
   );
 
+  const generatePostEditalFullCycle = useCallback(
+    async (targetExamName?: string) => {
+      if (!catalogSubjects || catalogSubjects.length === 0) {
+        console.warn('Nenhuma matéria cadastrada no catálogo.');
+        return;
+      }
+
+      // 1. Mapeia TODAS as matérias cadastradas no acervo do edital
+      const fullCycleSubjects: CycleSubjectItem[] = catalogSubjects.map((sub, idx) => {
+        const subNotebooks = catalogNotebooks
+          .filter((nb) => nb.subject_code.toUpperCase() === sub.code.toUpperCase())
+          .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
+
+        // Vincula todos os cadernos da matéria (sem limite de 5)
+        const allNotebookIds = subNotebooks.map((nb) => nb.id);
+
+        return {
+          id: `cs-pe-${Date.now()}-${idx + 1}`,
+          code: sub.code,
+          name: sub.name,
+          group: sub.group,
+          color: sub.color,
+          blocks: 4,
+          block_minutes: 15,
+          total_minutes: 60,
+          studied_minutes: 0,
+          questions_solved: 0,
+          questions_correct: 0,
+          display_order: idx + 1,
+          assigned_notebooks: allNotebookIds,
+          selected_notebook_ids: allNotebookIds,
+        };
+      });
+
+      const examLabel = targetExamName ? ` - ${targetExamName}` : '';
+      const newPostEditalCycle: StudyCycleConfig = {
+        id: `cycle-${Date.now()}-pe`,
+        cycle_number: 1,
+        name: `Ciclo Reta Final (Pós-Edital)${examLabel}`,
+        description: `Ciclo completo com todas as ${catalogSubjects.length} disciplinas do edital e 100% dos cadernos liberados.`,
+        is_unlocked: true,
+        is_completed: false,
+        subjects: fullCycleSubjects,
+      };
+
+      setCycles((prev) => {
+        const otherCycles = prev.filter((c) => c.cycle_number !== 1);
+        return [newPostEditalCycle, ...otherCycles].sort((a, b) => a.cycle_number - b.cycle_number);
+      });
+      setActiveStudyCycleNumberState(1);
+
+      // Atualiza o cache local
+      const userStorage = getStorageKeys(userId);
+      try {
+        localStorage.setItem(userStorage.CYCLES, JSON.stringify([newPostEditalCycle]));
+        localStorage.setItem(userStorage.ACTIVE_CYCLE_NUM, '1');
+      } catch {}
+
+      // Persistência em nuvem no Supabase
+      if (userId && isUUID(userId)) {
+        try {
+          const { data: dbCycle } = await supabase
+            .from('study_cycles')
+            .select('id')
+            .eq('user_id', userId)
+            .eq('cycle_number', 1)
+            .maybeSingle();
+
+          let cycleId = dbCycle?.id;
+          if (!cycleId) {
+            const { data: createdCycle } = await supabase
+              .from('study_cycles')
+              .insert({
+                user_id: userId,
+                cycle_number: 1,
+                name: newPostEditalCycle.name,
+                description: newPostEditalCycle.description,
+                is_unlocked: true,
+                is_completed: false,
+              })
+              .select('id')
+              .single();
+            cycleId = createdCycle?.id;
+          } else {
+            await supabase
+              .from('study_cycles')
+              .update({
+                name: newPostEditalCycle.name,
+                description: newPostEditalCycle.description,
+                is_completed: false,
+              })
+              .eq('id', cycleId);
+          }
+
+          if (cycleId) {
+            await supabase.from('cycle_subjects').delete().eq('cycle_id', cycleId).eq('user_id', userId);
+
+            const subjectsToInsert = fullCycleSubjects.map((sub, idx) => ({
+              user_id: userId,
+              cycle_id: cycleId,
+              name: sub.name,
+              subject_group: sub.group,
+              color: sub.color,
+              allocated_minutes: sub.total_minutes,
+              studied_minutes: 0,
+              display_order: idx + 1,
+              notes: JSON.stringify({
+                code: sub.code,
+                block_minutes: sub.block_minutes,
+                assigned_notebooks: sub.assigned_notebooks,
+                selected_notebook_ids: sub.selected_notebook_ids,
+              }),
+            }));
+
+            await supabase.from('cycle_subjects').insert(subjectsToInsert);
+          }
+        } catch (err) {
+          console.error('Erro ao sincronizar Ciclo Pós-Edital no Supabase:', err);
+        }
+      }
+
+      // Emite mensagem no Feed do Mentor orientando o concurseiro
+      const mentorMsg: SubjectChatMessage = {
+        id: `msg-pe-cycle-${Date.now()}`,
+        user_id: userId || undefined,
+        subject_code: 'TODAS',
+        sender: 'mentor',
+        sender_name: 'Mentor Cronos',
+        message: `🔥 MODO PÓS-EDITAL: Ciclo Reta Final gerado com sucesso! Todas as ${catalogSubjects.length} disciplinas foram incluídas na rotação com 100% dos cadernos liberados. Mantenha o ritmo de prova diário no TEC Concursos!`,
+        type: 'chat_geral',
+        created_at: new Date().toISOString(),
+      };
+      setSubjectChatMessages((prev) => [mentorMsg, ...prev]);
+      syncChatMessageToSupabase(mentorMsg);
+    },
+    [catalogSubjects, catalogNotebooks, userId, isUUID, supabase, syncChatMessageToSupabase]
+  );
+
   const getSubjectPhase = useCallback(
     (subjectCode: string): SubjectMethodPhase => {
       const code = subjectCode.trim().toUpperCase();
@@ -3905,8 +4045,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         subjectChatMessages,
         sendSubjectChatMessage,
         confirmTecAction,
-        // Geração do Ciclo Inicial
+        // Geração do Ciclo Inicial & Pós-Edital
         generateInitialContinuousCycle,
+        generatePostEditalFullCycle,
         // Sessões e Estatísticas de Estudo (Dia, Semana, Mês, Total)
         studySessions,
         getSubjectStudyStats,

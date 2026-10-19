@@ -35,7 +35,8 @@ export async function updateSession(request: NextRequest) {
   const isAuthPage =
     pathname.startsWith('/login') ||
     pathname.startsWith('/cadastro') ||
-    pathname.startsWith('/auth');
+    pathname.startsWith('/auth') ||
+    pathname.startsWith('/redefinir-senha');
   const isPendingPage = pathname.startsWith('/aguardando-aprovacao');
 
   // Redireciona usuários deslogados para a tela de login

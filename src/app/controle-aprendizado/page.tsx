@@ -68,6 +68,7 @@ export default function ControleAprendizadoPage() {
     sendSubjectChatMessage,
     confirmTecAction,
     generateInitialContinuousCycle,
+    generatePostEditalFullCycle,
   } = useStudyContext();
 
   const [isInitialCycleModalOpen, setIsInitialCycleModalOpen] = useState(false);
@@ -89,6 +90,7 @@ export default function ControleAprendizadoPage() {
   const [dailyGoalInput, setDailyGoalInput] = useState(
     String(evolutionState.daily_questions_goal || 60)
   );
+  const [generateFullCycleOnSave, setGenerateFullCycleOnSave] = useState(true);
 
   useEffect(() => {
     if (evolutionState.exam_date) {
@@ -134,14 +136,18 @@ export default function ControleAprendizadoPage() {
     );
   }, [evolutionState.notifications]);
 
-  const handleSaveExamConfig = (e: React.FormEvent) => {
+  const handleSaveExamConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedGoal = parseInt(dailyGoalInput, 10);
+    const targetName = examTargetInput.trim() || 'Concurso Alvo';
     updateExamDetails(
       examDateInput ? new Date(`${examDateInput}T12:00:00Z`).toISOString() : null,
-      examTargetInput.trim() || 'Concurso Alvo',
+      targetName,
       Number.isFinite(parsedGoal) && parsedGoal > 0 ? parsedGoal : 60
     );
+    if (generateFullCycleOnSave) {
+      await generatePostEditalFullCycle(targetName);
+    }
     setIsExamModalOpen(false);
   };
 
@@ -522,7 +528,12 @@ export default function ControleAprendizadoPage() {
 
                 <button
                   type="button"
-                  onClick={() => setStudyMode('pos_edital')}
+                  onClick={() => {
+                    setStudyMode('pos_edital');
+                    if (!evolutionState.exam_date || activeSubjects.length < catalogSubjects.length) {
+                      setIsExamModalOpen(true);
+                    }
+                  }}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                     studyMode === 'pos_edital'
                       ? 'bg-amber-500 text-slate-950 font-bold shadow-[0_0_10px_rgba(245,158,11,0.4)]'
@@ -773,19 +784,35 @@ export default function ControleAprendizadoPage() {
               </div>
 
               {/* Card 4 Pós-Edital: Grade 100% Desbloqueada */}
-              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
-                    <Unlock className="h-3.5 w-3.5" />
-                    <span>Acesso Total à Grade</span>
-                  </span>
-                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                    30/30 Cadernos
-                  </span>
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1.5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
+                      <Unlock className="h-3.5 w-3.5" />
+                      <span>Acesso Total à Grade</span>
+                    </span>
+                    <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                      30/30 Cadernos
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Zero carência temporal. Resolva questões de qualquer assunto livremente!
+                  </p>
                 </div>
-                <p className="text-[10px] text-slate-400">
-                  Zero carência temporal. Resolva questões de qualquer assunto livremente!
-                </p>
+                {activeSubjects.length < catalogSubjects.length ? (
+                  <button
+                    type="button"
+                    onClick={() => generatePostEditalFullCycle(evolutionState.exam_target_name)}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-300 hover:text-white underline pt-1"
+                  >
+                    <span>Incluir todas as {catalogSubjects.length} matérias no ciclo</span>
+                    <ArrowRight className="h-3 w-3" />
+                  </button>
+                ) : (
+                  <p className="text-[9px] font-medium text-emerald-400/90 pt-0.5">
+                    ✓ Todas as {catalogSubjects.length} disciplinas ativas no ciclo
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -918,7 +945,7 @@ export default function ControleAprendizadoPage() {
           </div>
 
           {/* Grid de Disciplinas com Badges de Fase */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5">
             {activeSubjects.map((sub) => {
               const isSelected = selectedSubjectCode === sub.code;
               const subPhase = getSubjectPhase(sub.code);
@@ -1706,6 +1733,29 @@ export default function ControleAprendizadoPage() {
                   placeholder="60"
                   className="w-full rounded-xl border border-border bg-background-elevated px-3.5 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 transition"
                 />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Recomendado para ritmo de prova no TEC Concursos (padrão 60/dia).
+                </p>
+              </div>
+
+              {/* Opção Estratégica: Gerar Ciclo Contínuo com TODAS as disciplinas e cadernos */}
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 space-y-1.5">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={generateFullCycleOnSave}
+                    onChange={(e) => setGenerateFullCycleOnSave(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-border text-amber-500 focus:ring-amber-500"
+                  />
+                  <div className="space-y-0.5">
+                    <span className="text-xs font-bold text-amber-300 block">
+                      Criar Ciclo Contínuo com TODAS as {catalogSubjects.length} disciplinas do edital
+                    </span>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      Insere automaticamente todas as matérias cadastradas na rotação com 100% dos cadernos liberados para cobrir todo o conteúdo do edital antes da prova.
+                    </p>
+                  </div>
+                </label>
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">

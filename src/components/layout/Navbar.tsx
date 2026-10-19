@@ -293,7 +293,7 @@ export function Navbar({
       {/* ========================================================= */}
       <nav
         aria-label="Navegação Mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border/80 bg-[#0E0C18]/95 backdrop-blur-lg px-2 py-2 shadow-[0_-4px_25px_rgba(0,0,0,0.7)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border/80 bg-[#0E0C18]/95 backdrop-blur-lg px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_25px_rgba(0,0,0,0.7)]"
       >
         <div className="grid grid-cols-4 items-center justify-around gap-1">
           {/* 1. Estudo Diário */}

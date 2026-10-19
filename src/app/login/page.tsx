@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Clock, Mail, Lock, User, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Clock, Mail, Lock, User, ArrowRight, ArrowLeft, AlertCircle, CheckCircle2, KeyRound } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { APP_VERSION } from '@/lib/version';
 
@@ -10,7 +10,7 @@ export default function LoginPage() {
   const router = useRouter();
   const supabase = createClient();
 
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -25,7 +25,26 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      if (mode === 'signup') {
+      if (mode === 'forgot') {
+        if (!email.trim()) {
+          setErrorMessage('Por favor, informe seu e-mail cadastrado.');
+          setLoading(false);
+          return;
+        }
+
+        const origin = typeof window !== 'undefined' ? window.location.origin : '';
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${origin}/auth/callback?next=/redefinir-senha`,
+        });
+
+        if (error) {
+          setErrorMessage(error.message);
+        } else {
+          setSuccessMessage(
+            'Link de recuperação enviado! Verifique sua caixa de entrada e clique no link para definir sua nova senha.'
+          );
+        }
+      } else if (mode === 'signup') {
         if (!fullName.trim()) {
           setErrorMessage('Por favor, informe seu nome completo.');
           setLoading(false);
@@ -131,39 +150,60 @@ export default function LoginPage() {
 
         {/* Card do Formulário */}
         <div className="rounded-2xl border border-border bg-[#120F24]/90 backdrop-blur-xl p-6 sm:p-8 shadow-2xl">
-          {/* Seletor de Modo (Entrar vs Cadastrar) */}
-          <div className="grid grid-cols-2 gap-2 mb-6 bg-background-elevated/50 p-1 rounded-xl border border-border/60">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signin');
-                setErrorMessage(null);
-                setSuccessMessage(null);
-              }}
-              className={`py-2 text-xs font-semibold rounded-lg transition ${
-                mode === 'signin'
-                  ? 'bg-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.4)]'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Entrar
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signup');
-                setErrorMessage(null);
-                setSuccessMessage(null);
-              }}
-              className={`py-2 text-xs font-semibold rounded-lg transition ${
-                mode === 'signup'
-                  ? 'bg-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.4)]'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Criar Conta
-            </button>
-          </div>
+          {mode === 'forgot' ? (
+            <div className="mb-6 flex items-center justify-between border-b border-border/60 pb-3">
+              <div className="flex items-center gap-2 text-primary-light">
+                <KeyRound className="h-5 w-5" />
+                <h2 className="text-sm sm:text-base font-bold text-white">Recuperar Senha</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signin');
+                  setErrorMessage(null);
+                  setSuccessMessage(null);
+                }}
+                className="text-xs text-slate-400 hover:text-white flex items-center gap-1 transition"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Voltar</span>
+              </button>
+            </div>
+          ) : (
+            /* Seletor de Modo (Entrar vs Cadastrar) */
+            <div className="grid grid-cols-2 gap-2 mb-6 bg-background-elevated/50 p-1 rounded-xl border border-border/60">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signin');
+                  setErrorMessage(null);
+                  setSuccessMessage(null);
+                }}
+                className={`py-2 text-xs font-semibold rounded-lg transition ${
+                  mode === 'signin'
+                    ? 'bg-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.4)]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Entrar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signup');
+                  setErrorMessage(null);
+                  setSuccessMessage(null);
+                }}
+                className={`py-2 text-xs font-semibold rounded-lg transition ${
+                  mode === 'signup'
+                    ? 'bg-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.4)]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Criar Conta
+              </button>
+            </div>
+          )}
 
           {/* Mensagens de Sucesso / Erro */}
           {errorMessage && (
@@ -215,28 +255,50 @@ export default function LoginPage() {
                   className="w-full rounded-xl border border-border bg-background-elevated/40 pl-10 pr-4 py-2.5 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition"
                 />
               </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Senha
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full rounded-xl border border-border bg-background-elevated/40 pl-10 pr-4 py-2.5 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition"
-                />
-              </div>
-              {mode === 'signup' && (
-                <p className="text-[10px] text-slate-500 mt-1">Mínimo de 6 caracteres.</p>
+              {mode === 'forgot' && (
+                <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
+                  Informe o e-mail da sua conta para enviarmos o link com token seguro de redefinição.
+                </p>
               )}
             </div>
+
+            {mode !== 'forgot' && (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300">
+                    Senha
+                  </label>
+                  {mode === 'signin' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('forgot');
+                        setErrorMessage(null);
+                        setSuccessMessage(null);
+                      }}
+                      className="text-[11px] font-medium text-primary-light hover:text-white transition hover:underline"
+                    >
+                      Esqueceu a senha?
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl border border-border bg-background-elevated/40 pl-10 pr-4 py-2.5 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition"
+                  />
+                </div>
+                {mode === 'signup' && (
+                  <p className="text-[10px] text-slate-500 mt-1">Mínimo de 6 caracteres.</p>
+                )}
+              </div>
+            )}
 
             <button
               type="submit"
@@ -247,7 +309,13 @@ export default function LoginPage() {
                 <div className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
               ) : (
                 <>
-                  <span>{mode === 'signin' ? 'Entrar no Cronos' : 'Criar Conta e Começar'}</span>
+                  <span>
+                    {mode === 'signin'
+                      ? 'Entrar no Cronos'
+                      : mode === 'signup'
+                      ? 'Criar Conta e Começar'
+                      : 'Enviar Link de Recuperação'}
+                  </span>
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}
